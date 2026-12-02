@@ -137,5 +137,19 @@ export const buildPickupTimeSlots = (hours: string): TimeSlot[] => {
   ];
 };
 
-export const ASAP_LABEL = "В течение 20 – 30 мин";
+export const ASAP_LABEL = "Как можно скорее";
+
+const CAFE_TIME_ZONE = "Europe/Moscow";
+
+/** True when the cafe is open right now (cafe hours are in local SPb time). */
+export const isCafeOpenNow = (hours: string, now: Date = new Date()): boolean => {
+  const { open, close } = parseHourRange(hours);
+  const hourText = new Intl.DateTimeFormat("en-GB", {
+    hour: "numeric",
+    hour12: false,
+    timeZone: CAFE_TIME_ZONE,
+  }).format(now);
+  const hour = Number(hourText) % 24;
+  return hour >= open && hour < close;
+};
 export const CHANGE_TIME_LABEL = "Изменить время получения";

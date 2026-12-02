@@ -26,6 +26,7 @@ import {
   calcDeliveryTotals,
   isPointInDeliveryZone,
 } from "@/lib/delivery-pricing";
+import { isCafeOpenNow } from "@/lib/cart-fulfillment";
 import { createDefaultDeliverySettings } from "@/lib/delivery-defaults";
 import { isIikoConfigured } from "@/lib/iiko/config";
 import { autoRetryFailedIikoCreations } from "@/lib/iiko/auto-retry-create";
@@ -121,6 +122,13 @@ export const placeOrderAction = async (
     const site = await getSite();
     const deliverySettings =
       site.delivery ?? createDefaultDeliverySettings();
+
+    if (cart.timeMode === "asap" && !isCafeOpenNow(site.contacts.hours)) {
+      return {
+        success: false,
+        error: "Кафе сейчас закрыто — выберите время получения",
+      };
+    }
 
     if (!deliverySettings.ordersEnabled) {
       return {

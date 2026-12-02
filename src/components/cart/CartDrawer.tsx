@@ -43,6 +43,7 @@ import {
   CHANGE_TIME_LABEL,
   buildPickupTimeSlots,
   formatScheduledLabel,
+  isCafeOpenNow,
 } from "@/lib/cart-fulfillment";
 import { lockBodyScroll } from "@/lib/body-scroll-lock";
 import type { CustomerPublic } from "@/lib/customer-auth";
@@ -203,6 +204,15 @@ export const CartDrawer = ({
     () => buildPickupTimeSlots(cafeHours),
     [cafeHours],
   );
+  const cafeOpen = isCafeOpenNow(cafeHours);
+  const asapAvailable = cafeOpen || timeSlots.length === 0;
+  const firstSlotId = timeSlots[0]?.id ?? null;
+
+  // Cafe closed: «как можно скорее» is not offered, so preselect the first slot.
+  useEffect(() => {
+    if (asapAvailable || timeMode !== "asap" || !firstSlotId) return;
+    dispatch(setScheduledAt(firstSlotId));
+  }, [asapAvailable, timeMode, firstSlotId, dispatch]);
 
   const selectedPoint = useMemo(() => {
     if (!pickupPoints.length) return null;
@@ -803,17 +813,18 @@ export const CartDrawer = ({
 
                     {timeOpen ? (
                       <div className="flex flex-col gap-[0.45rem] px-[0.1rem] pt-[0.15rem] pb-1">
-                        <button
-                          type="button"
-                          className={optionClass(timeMode === "asap")}
-                          onClick={() => {
-                            dispatch(setTimeMode("asap"));
-                            setTimeOpen(false);
-                          }}
-                        >
-                          <span className={optionTitle}>{ASAP_LABEL}</span>
-                          <span className={optionSub}>Как можно скорее</span>
-                        </button>
+                        {asapAvailable ? (
+                          <button
+                            type="button"
+                            className={optionClass(timeMode === "asap")}
+                            onClick={() => {
+                              dispatch(setTimeMode("asap"));
+                              setTimeOpen(false);
+                            }}
+                          >
+                            <span className={optionTitle}>{ASAP_LABEL}</span>
+                          </button>
+                        ) : null}
                         {timeSlots.length ? (
                           <div
                             className="grid max-h-[220px] grid-cols-3 gap-[0.4rem] overflow-auto p-[0.1rem]"
