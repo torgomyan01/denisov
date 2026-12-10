@@ -36,6 +36,12 @@ const mapMenuItem = (item: {
   inStock?: boolean | null;
   showInUpsell?: boolean | null;
   upsellSortOrder?: number | null;
+  landings?: string | null;
+  showInMenu?: boolean | null;
+  guestsLabel?: string | null;
+  landingCategory?: string | null;
+  landingSortOrder?: number | null;
+  isPreorder?: boolean | null;
   iikoProductId?: string | null;
   modifierGroups?: MenuItem["modifierGroups"] | null;
 }): MenuItem =>
@@ -54,12 +60,12 @@ const mapMenuItem = (item: {
     inStock: item.inStock !== false,
     showInUpsell: Boolean(item.showInUpsell),
     upsellSortOrder: parseNonNegInt(item.upsellSortOrder, 0),
-    landings: "",
-    showInMenu: true,
-    guestsLabel: "",
-    landingCategory: "",
-    landingSortOrder: 0,
-    isPreorder: false,
+    landings: item.landings ?? "",
+    showInMenu: item.showInMenu !== false,
+    guestsLabel: item.guestsLabel ?? "",
+    landingCategory: item.landingCategory ?? "",
+    landingSortOrder: parseNonNegInt(item.landingSortOrder, 0),
+    isPreorder: Boolean(item.isPreorder),
     iikoProductId: (item.iikoProductId ?? "").trim(),
     modifierGroups: Array.isArray(item.modifierGroups)
       ? item.modifierGroups.map((group) => ({
