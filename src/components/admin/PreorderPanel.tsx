@@ -17,9 +17,11 @@ import {
   deletePreorderSetAction,
   getPreorderSets,
   getPreorderSettings,
+  getSbudetsaMenuCatalogAction,
   savePreorderSetAction,
   savePreorderSettingsAction,
   uploadPreorderSetImageAction,
+  type SbudetsaCatalogItem,
 } from "@/actions/preorder";
 import { compressProductImageForUpload } from "@/lib/compress-image-client";
 import { MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL } from "@/lib/upload-limits";
@@ -70,6 +72,9 @@ export const PreorderPanel = ({ onToast }: PreorderPanelProps) => {
     createDefaultPreorderSettings(),
   );
   const [sets, setSets] = useState<PreorderSetData[]>([]);
+  const [catalogItems, setCatalogItems] = useState<SbudetsaCatalogItem[]>([]);
+  const [setPickerOpen, setSetPickerOpen] = useState(false);
+  const [setPickerSearch, setSetPickerSearch] = useState("");
   const [editingSet, setEditingSet] = useState<
     (Omit<PreorderSetData, "id"> & { id?: string }) | null
   >(null);
@@ -106,12 +111,16 @@ export const PreorderPanel = ({ onToast }: PreorderPanelProps) => {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [s, list] = await Promise.all([
+      const [s, list, catRes] = await Promise.all([
         getPreorderSettings(),
         getPreorderSets(),
+        getSbudetsaMenuCatalogAction(),
       ]);
       setSettings(s);
       setSets(list);
+      if (catRes.success && catRes.data) {
+        setCatalogItems(catRes.data.allItems);
+      }
     } finally {
       setLoading(false);
     }
@@ -728,24 +737,88 @@ export const PreorderPanel = ({ onToast }: PreorderPanelProps) => {
               </div>
 
               <div className="space-y-2">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs uppercase tracking-wider text-ink/60">
                     Состав сета
                   </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setEditingSet({
-                        ...editingSet,
-                        items: [...editingSet.items, { name: "", weight: "" }],
-                      })
-                    }
-                    className={btnLine}
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    Позиция
-                  </button>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSetPickerSearch("");
+                        setSetPickerOpen((v) => !v);
+                      }}
+                      className={btnLine}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Из меню
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditingSet({
+                          ...editingSet,
+                          items: [...editingSet.items, { name: "", weight: "" }],
+                        })
+                      }
+                      className={btnLine}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Вручную
+                    </button>
+                  </div>
                 </div>
+
+                {setPickerOpen && (
+                  <div className="space-y-2 rounded-xl border border-clay/25 bg-paper/60 p-3">
+                    <input
+                      type="text"
+                      value={setPickerSearch}
+                      onChange={(e) => setSetPickerSearch(e.target.value)}
+                      placeholder="Поиск блюда из каталога…"
+                      className={inputClass()}
+                    />
+                    <div className="max-h-44 space-y-1 overflow-y-auto">
+                      {catalogItems
+                        .filter((it) => {
+                          const q = setPickerSearch.trim().toLowerCase();
+                          if (!q) return true;
+                          return (
+                            it.name.toLowerCase().includes(q) ||
+                            it.categoryName.toLowerCase().includes(q)
+                          );
+                        })
+                        .slice(0, 25)
+                        .map((it) => (
+                          <button
+                            key={it.id}
+                            type="button"
+                            onClick={() => {
+                              setEditingSet({
+                                ...editingSet,
+                                items: [
+                                  ...editingSet.items,
+                                  { name: it.name, weight: it.weight || "" },
+                                ],
+                              });
+                              setSetPickerOpen(false);
+                            }}
+                            className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition hover:bg-white"
+                          >
+                            <span className="truncate font-medium text-ink">
+                              {it.name}
+                              <span className="ml-2 font-normal text-ink/50">
+                                {it.categoryName}
+                              </span>
+                            </span>
+                            <span className="shrink-0 text-ink/60">
+                              {it.weight || ""}
+                            </span>
+                          </button>
+                        ))}
+                    </div>
+                  </div>
+                )}
                 {editingSet.items.map((row, idx) => (
                   <div key={idx} className="flex gap-2">
                     <input
