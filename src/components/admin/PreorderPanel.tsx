@@ -15,7 +15,6 @@ import {
   RotateCcw,
   Save,
   Search,
-  Sparkles,
   Trash2,
   Upload,
   UtensilsCrossed,
@@ -437,7 +436,6 @@ export const PreorderPanel = ({ onToast }: PreorderPanelProps) => {
             rel="noreferrer"
             className="inline-flex items-center gap-2 rounded-full border border-[#F2C891]/40 bg-[#F2C891]/10 px-4 py-2 text-[11px] font-medium uppercase tracking-[0.18em] text-[#F2C891] transition hover:bg-[#F2C891] hover:text-ink"
           >
-            <Sparkles className="h-3.5 w-3.5" />
             Открыть витрину
             <ExternalLink className="h-3 w-3" />
           </a>
