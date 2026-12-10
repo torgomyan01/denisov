@@ -12,6 +12,7 @@ import {
 import { saveUploadBytes } from "@/lib/uploads";
 import {
   createDefaultPreorderSettings,
+  hasLandingTag,
   parsePreorderSetItems,
   parsePreorderSlots,
   type PreorderSetData,
@@ -19,7 +20,8 @@ import {
   type PreorderSlotAvailability,
 } from "@/lib/preorder";
 import { prisma } from "@/lib/prisma";
-import type { ActionResult } from "@/types/site";
+import { getSite } from "@/lib/site";
+import type { ActionResult, MenuItem } from "@/types/site";
 import { z } from "zod";
 
 const revalidatePreorderPaths = () => {
@@ -361,6 +363,189 @@ export const uploadPreorderSetImageAction = async (
       success: false,
       error:
         error instanceof Error ? error.message : "Не удалось загрузить фото",
+    };
+  }
+};
+
+export interface SbudetsaCatalogItem {
+  id: string;
+  name: string;
+  categoryName: string;
+  price: string;
+  weight: string;
+  image: string;
+  landings: string;
+  showInMenu: boolean;
+  guestsLabel: string;
+  landingCategory: string;
+  landingSortOrder: number;
+  isPreorder: boolean;
+  inStock: boolean;
+}
+
+const mapCatalogItem = (
+  item: MenuItem,
+  categoryName: string,
+): SbudetsaCatalogItem => ({
+  id: item.id,
+  name: item.name,
+  categoryName,
+  price: item.price,
+  weight: item.weight,
+  image: item.image,
+  landings: item.landings,
+  showInMenu: item.showInMenu,
+  guestsLabel: item.guestsLabel,
+  landingCategory: item.landingCategory,
+  landingSortOrder: item.landingSortOrder,
+  isPreorder: item.isPreorder,
+  inStock: item.inStock,
+});
+
+export const getSbudetsaMenuCatalogAction = async (): Promise<
+  ActionResult<{
+    tagged: SbudetsaCatalogItem[];
+    allItems: SbudetsaCatalogItem[];
+  }>
+> => {
+  try {
+    await requireAuth();
+    const site = await getSite();
+    const allItems: SbudetsaCatalogItem[] = [];
+    for (const cat of site.menu.categories) {
+      for (const item of cat.items) {
+        allItems.push(mapCatalogItem(item, cat.name));
+      }
+    }
+    const tagged = allItems
+      .filter((it) => hasLandingTag(it.landings, "sbudetsa"))
+      .sort((a, b) => a.landingSortOrder - b.landingSortOrder);
+    return { success: true, data: { tagged, allItems } };
+  } catch (error) {
+    return {
+      success: false,
+      error:
+        error instanceof Error ? error.message : "Не удалось загрузить меню",
+    };
+  }
+};
+
+const sbudetsaDishSchema = z.object({
+  iikoProductId: z.string().trim().min(1).max(64),
+  landingCategory: z.enum(["Салаты", "Закуски", "Горячее и выпечка"]),
+  guestsLabel: z.string().trim().max(100).default(""),
+  weight: z.string().trim().max(64).default(""),
+  price: z.string().trim().max(64).default(""),
+  landingSortOrder: z.number().int().min(0).max(9999).default(0),
+  showInMenu: z.boolean().default(false),
+  isPreorder: z.boolean().default(true),
+});
+
+export const saveSbudetsaDishAction = async (
+  input: unknown,
+): Promise<ActionResult<SbudetsaCatalogItem[]>> => {
+  try {
+    await requireAuth();
+    const parsed = sbudetsaDishSchema.safeParse(input);
+    if (!parsed.success) {
+      return {
+        success: false,
+        error: parsed.error.issues[0]?.message ?? "Некорректные данные блюда",
+      };
+    }
+
+    const d = parsed.data;
+    const existing = await prisma.iikoMenuOverride.findUnique({
+      where: { iikoProductId: d.iikoProductId },
+    });
+
+    const tags = new Set(
+      (existing?.landings ?? "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+    );
+    tags.add("sbudetsa");
+    const landings = Array.from(tags).join(", ");
+
+    await prisma.iikoMenuOverride.upsert({
+      where: { iikoProductId: d.iikoProductId },
+      create: {
+        iikoProductId: d.iikoProductId,
+        landings,
+        landingCategory: d.landingCategory,
+        guestsLabel: d.guestsLabel,
+        weight: d.weight,
+        price: d.price,
+        landingSortOrder: d.landingSortOrder,
+        showInMenu: d.showInMenu,
+        isPreorder: d.isPreorder,
+      },
+      update: {
+        landings,
+        landingCategory: d.landingCategory,
+        guestsLabel: d.guestsLabel,
+        ...(d.weight ? { weight: d.weight } : {}),
+        ...(d.price ? { price: d.price } : {}),
+        landingSortOrder: d.landingSortOrder,
+        showInMenu: d.showInMenu,
+        isPreorder: d.isPreorder,
+      },
+    });
+
+    revalidatePreorderPaths();
+    const fresh = await getSbudetsaMenuCatalogAction();
+    return {
+      success: true,
+      data: fresh.success && fresh.data ? fresh.data.tagged : [],
+    };
+  } catch (error) {
+    return {
+      success: false,
+      error:
+        error instanceof Error ? error.message : "Не удалось сохранить блюдо",
+    };
+  }
+};
+
+export const removeSbudetsaDishAction = async (
+  iikoProductId: string,
+): Promise<ActionResult<SbudetsaCatalogItem[]>> => {
+  try {
+    await requireAuth();
+    const id = z.string().trim().min(1).max(64).safeParse(iikoProductId);
+    if (!id.success) {
+      return { success: false, error: "Некорректный ID блюда" };
+    }
+    const existing = await prisma.iikoMenuOverride.findUnique({
+      where: { iikoProductId: id.data },
+    });
+    if (existing) {
+      const nextTags = existing.landings
+        .split(",")
+        .map((s) => s.trim())
+        .filter((s) => s && s.toLowerCase() !== "sbudetsa")
+        .join(", ");
+      await prisma.iikoMenuOverride.update({
+        where: { iikoProductId: id.data },
+        data: {
+          landings: nextTags,
+          isPreorder: false,
+          showInMenu: true,
+        },
+      });
+    }
+    revalidatePreorderPaths();
+    const fresh = await getSbudetsaMenuCatalogAction();
+    return {
+      success: true,
+      data: fresh.success && fresh.data ? fresh.data.tagged : [],
+    };
+  } catch (error) {
+    return {
+      success: false,
+      error:
+        error instanceof Error ? error.message : "Не удалось убрать блюдо",
     };
   }
 };

@@ -9,8 +9,10 @@ import {
   Layers,
   CalendarClock,
   Upload,
+  UtensilsCrossed,
   X,
 } from "lucide-react";
+import { PreorderDishesTab } from "@/components/admin/PreorderDishesTab";
 import {
   deletePreorderSetAction,
   getPreorderSets,
@@ -58,7 +60,9 @@ const toDatetimeLocal = (iso: string | null): string => {
 };
 
 export const PreorderPanel = ({ onToast }: PreorderPanelProps) => {
-  const [subtab, setSubtab] = useState<"settings" | "sets">("settings");
+  const [subtab, setSubtab] = useState<"settings" | "dishes" | "sets">(
+    "settings",
+  );
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -218,6 +222,18 @@ export const PreorderPanel = ({ onToast }: PreorderPanelProps) => {
           </button>
           <button
             type="button"
+            onClick={() => setSubtab("dishes")}
+            className={`inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-xs uppercase tracking-wider transition ${
+              subtab === "dishes"
+                ? "bg-ink text-paper"
+                : "text-ink/70 hover:text-ink"
+            }`}
+          >
+            <UtensilsCrossed className="h-3.5 w-3.5" />
+            Блюда (/sbudetsa)
+          </button>
+          <button
+            type="button"
             onClick={() => setSubtab("sets")}
             className={`inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-xs uppercase tracking-wider transition ${
               subtab === "sets"
@@ -241,7 +257,9 @@ export const PreorderPanel = ({ onToast }: PreorderPanelProps) => {
         </a>
       </div>
 
-      {subtab === "settings" ? (
+      {subtab === "dishes" ? (
+        <PreorderDishesTab onToast={onToast} />
+      ) : subtab === "settings" ? (
         <div className="space-y-6 rounded-2xl border border-ink/10 bg-white/70 p-6">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-ink/10 pb-4">
             <div>
