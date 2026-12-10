@@ -351,7 +351,7 @@ export const uploadPreorderSetImageAction = async (
     }
 
     const raw = Buffer.from(await file.arrayBuffer());
-    const optimized = await optimizeImageUpload(raw, ext, "product");
+    const optimized = await optimizeImageUpload(raw, ext);
     const filename = `set-${Date.now()}-${randomBytes(4).toString("hex")}${optimized.ext}`;
     const saved = await saveUploadBytes(filename, optimized.buffer);
 
