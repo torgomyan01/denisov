@@ -243,6 +243,34 @@ export const OrderDetailPanel = ({
 
         <section className="rounded-2xl border border-ink/8 bg-white px-[1.05rem] pt-4 pb-[1.1rem] shadow-[0_10px_28px_rgba(33,30,25,0.04)] [&_h2]:mb-[0.55rem] [&_h2]:text-[0.72rem] [&_h2]:uppercase [&_h2]:tracking-[0.12em] [&_h2]:text-ink/55 [&_p]:mt-1 [&_p]:text-[0.92rem]">
           <h2>Получение</h2>
+          {order.isPreorder && (
+            <div className="mb-3 rounded-xl border border-[#E0892F]/30 bg-[#FBF8F1] px-3.5 py-2.5 text-xs text-ink">
+              <p className="mt-0! font-semibold uppercase tracking-wider text-[#9A5312]">
+                Новогодний предзаказ (/sbudetsa)
+              </p>
+              {order.preorderSlotLabel && (
+                <p className="mt-1! text-ink/85">
+                  Слот: <strong>{order.preorderSlotLabel}</strong>
+                </p>
+              )}
+              {order.servingMode && (
+                <p className="mt-0.5! text-ink/85">
+                  Подача:{" "}
+                  <strong>
+                    {order.servingMode === "own_dishes"
+                      ? "В посуде гостя"
+                      : "В упаковке кафе"}
+                  </strong>
+                </p>
+              )}
+              {order.prepaymentRub > 0 && order.prepaymentRub < order.totalRub && (
+                <p className="mt-0.5! text-ink/85">
+                  Предоплата онлайн: <strong>{order.prepaymentRub} ₽</strong> из{" "}
+                  {order.totalRub} ₽
+                </p>
+              )}
+            </div>
+          )}
           <p className="font-sans text-[1.05rem]! font-[650]! leading-[1.3]! text-ink">
             {order.fulfillmentMode === "delivery" ? "Доставка" : "Самовывоз"}
           </p>

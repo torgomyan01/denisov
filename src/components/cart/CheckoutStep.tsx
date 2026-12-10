@@ -281,7 +281,13 @@ export const CheckoutStep = ({
               Дата и интервал
             </p>
             <div className="grid gap-2">
-              {preorderSlots.map((slot) => {
+              {preorderSlots
+                .filter(
+                  (slot) =>
+                    slot.mode === "both" ||
+                    slot.mode === cartState.fulfillmentMode,
+                )
+                .map((slot) => {
                 const selected = preorderSlotId === slot.id;
                 return (
                   <button

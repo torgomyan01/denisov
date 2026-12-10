@@ -175,11 +175,28 @@ export const OrdersPanel = ({
                 onClick={() => onOpenOrder(order.id)}
               >
                 <div className="mb-[0.35rem] flex items-center justify-between gap-2">
-                  <strong>{order.number}</strong>
+                  <div className="flex items-center gap-2">
+                    <strong>{order.number}</strong>
+                    {order.isPreorder && (
+                      <span className="rounded-full bg-[#E0892F]/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#9A5312]">
+                        НГ предзаказ
+                      </span>
+                    )}
+                  </div>
                   <span className={orderBadgeClass(order.status)}>
                     {ORDER_STATUS_LABELS[order.status]}
                   </span>
                 </div>
+                {order.isPreorder && order.preorderSlotLabel && (
+                  <p className="text-xs font-medium text-clay">
+                    {order.preorderSlotLabel}
+                    {order.servingMode === "own_dishes"
+                      ? " · В своей посуде"
+                      : order.servingMode === "cafe_packaging"
+                        ? " · В упаковке кафе"
+                        : ""}
+                  </p>
+                )}
                 <p>
                   {order.customerName || "Клиент"} ·{" "}
                   {order.fulfillmentMode === "delivery"

@@ -118,10 +118,15 @@ export const placeOrderAction = async (
         };
       }
       const chosenSlot = preSlots.find((s) => s.id === preorder.slotId);
-      if (!chosenSlot || !chosenSlot.available) {
+      if (
+        !chosenSlot ||
+        !chosenSlot.available ||
+        (chosenSlot.mode !== "both" &&
+          chosenSlot.mode !== cart.fulfillmentMode)
+      ) {
         return {
           success: false,
-          error: "Выбранный интервал уже заполнен — выберите другое время",
+          error: "Выбранный интервал недоступен — выберите другое время",
         };
       }
       preorderMeta = {
