@@ -810,7 +810,6 @@ export const PreorderPanel = ({ onToast }: PreorderPanelProps) => {
               </div>
 
                 </div>
-
                 <div className="flex justify-end gap-2 border-t border-ink/10 bg-paper/40 px-6 py-4">
                   <button
                     type="button"
