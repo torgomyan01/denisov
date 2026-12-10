@@ -118,6 +118,7 @@ export const PreorderDishesTab = ({ onToast }: PreorderDishesTabProps) => {
             weight: item.weight || prev.weight,
             price: item.price || prev.price,
             guestsLabel: item.guestsLabel || prev.guestsLabel,
+            showInMenu: item.showInMenu,
           }
         : prev,
     );
