@@ -234,7 +234,7 @@ export const DEFAULT_SBUDETSA_SETS: PreorderSetData[] = [
     id: "set-kamerny",
     name: "Камерный",
     guestsLabel: "На 2–3 гостей",
-    image: "/sbudetsa/set-kamerny.jpg",
+    image: "",
     items: [
       { name: "Оливье", weight: "300 г" },
       { name: "Сельдь под шубой", weight: "300 г" },
@@ -253,7 +253,7 @@ export const DEFAULT_SBUDETSA_SETS: PreorderSetData[] = [
     id: "set-semeiny",
     name: "Семейный",
     guestsLabel: "На 4–6 гостей",
-    image: "/sbudetsa/set-semeiny.jpg",
+    image: "",
     items: [
       { name: "Оливье", weight: "500 г" },
       { name: "Сельдь под шубой", weight: "500 г" },
@@ -274,7 +274,7 @@ export const DEFAULT_SBUDETSA_SETS: PreorderSetData[] = [
     id: "set-bolshoi",
     name: "Большой праздник",
     guestsLabel: "На 8–10 гостей",
-    image: "/sbudetsa/set-bolshoi.jpg",
+    image: "",
     items: [
       { name: "Оливье", weight: "1 кг" },
       { name: "Сельдь под шубой", weight: "1 кг" },

@@ -440,12 +440,14 @@ body {
 @keyframes garlandTwinkle {
   0%,
   100% {
-    opacity: 0.72;
-    transform: scale(0.94);
+    opacity: 0.68;
+    transform: scale(0.92);
+    filter: brightness(0.96);
   }
   50% {
     opacity: 1;
-    transform: scale(1.08);
+    transform: scale(1.1);
+    filter: brightness(1.12);
   }
 }
 

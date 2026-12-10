@@ -42,7 +42,7 @@ const DEFAULT_SBUDETSA_DISHES: SbudetsaDishCard[] = [
     weight: "500 г",
     guestsLabel: "на 4 гостей",
     priceRub: 1150,
-    image: "/sbudetsa/olivie.jpg",
+    image: "",
     category: "Салаты",
     badge: "САЛАТЫ",
     inStock: true,
@@ -54,7 +54,7 @@ const DEFAULT_SBUDETSA_DISHES: SbudetsaDishCard[] = [
     weight: "500 г",
     guestsLabel: "на 4 гостей",
     priceRub: 1050,
-    image: "/sbudetsa/shuba.jpg",
+    image: "",
     category: "Салаты",
     badge: "САЛАТЫ",
     inStock: true,
@@ -66,7 +66,7 @@ const DEFAULT_SBUDETSA_DISHES: SbudetsaDishCard[] = [
     weight: "450 г",
     guestsLabel: "на 4 гостей",
     priceRub: 890,
-    image: "/sbudetsa/vinegret.jpg",
+    image: "",
     category: "Салаты",
     badge: "САЛАТЫ",
     inStock: true,
@@ -78,7 +78,7 @@ const DEFAULT_SBUDETSA_DISHES: SbudetsaDishCard[] = [
     weight: "200 г",
     guestsLabel: "на 4 гостей",
     priceRub: 1490,
-    image: "/sbudetsa/forel.jpg",
+    image: "",
     category: "Закуски",
     badge: "ЗАКУСКИ",
     inStock: true,
@@ -90,7 +90,7 @@ const DEFAULT_SBUDETSA_DISHES: SbudetsaDishCard[] = [
     weight: "250 г",
     guestsLabel: "на 4–6 гостей",
     priceRub: 690,
-    image: "/sbudetsa/pashtet.jpg",
+    image: "",
     category: "Закуски",
     badge: "ЗАКУСКИ",
     inStock: true,
@@ -102,7 +102,7 @@ const DEFAULT_SBUDETSA_DISHES: SbudetsaDishCard[] = [
     weight: "600 г",
     guestsLabel: "на 6 гостей",
     priceRub: 990,
-    image: "/sbudetsa/kholodets.jpg",
+    image: "",
     category: "Закуски",
     badge: "ЗАКУСКИ",
     inStock: true,
@@ -114,7 +114,7 @@ const DEFAULT_SBUDETSA_DISHES: SbudetsaDishCard[] = [
     weight: "6 шт · 100 г икры",
     guestsLabel: "на 3 гостей",
     priceRub: 2400,
-    image: "/sbudetsa/bliny.jpg",
+    image: "",
     category: "Закуски",
     badge: "ЗАКУСКИ",
     inStock: true,
@@ -126,7 +126,7 @@ const DEFAULT_SBUDETSA_DISHES: SbudetsaDishCard[] = [
     weight: "≈ 1 200 г",
     guestsLabel: "на 4 гостей",
     priceRub: 1900,
-    image: "/sbudetsa/tsyplyonok.jpg",
+    image: "",
     category: "Горячее и выпечка",
     badge: "ГОРЯЧЕЕ",
     inStock: true,
@@ -138,7 +138,7 @@ const DEFAULT_SBUDETSA_DISHES: SbudetsaDishCard[] = [
     weight: "6 шт",
     guestsLabel: "на 6 гостей",
     priceRub: 720,
-    image: "/sbudetsa/pirozhki.jpg",
+    image: "",
     category: "Горячее и выпечка",
     badge: "ВЫПЕЧКА",
     inStock: true,
@@ -222,16 +222,17 @@ const GARLAND_BULBS: ReadonlyArray<{
 
 const GarlandSvg = () => (
   <div
-    className="pointer-events-none relative -mt-1 w-full overflow-hidden select-none"
+    className="pointer-events-none relative -mt-1 w-full overflow-x-clip overflow-y-visible select-none bg-gradient-to-b from-[#F2C891]/16 via-[#F2C891]/5 to-transparent"
     aria-hidden="true"
   >
-    <svg
-      viewBox="0 0 1440 88"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      className="h-16 w-full md:h-[100px]"
-      preserveAspectRatio="xMidYMin slice"
-    >
+    <div className="mx-auto max-w-[1600px]">
+      <svg
+        viewBox="0 0 1440 112"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        className="block h-auto max-h-[108px] w-full overflow-visible"
+        preserveAspectRatio="xMidYMin meet"
+      >
       <defs>
         <radialGradient id="garlandGlowWarm" cx="50%" cy="50%" r="50%">
           <stop offset="0%" stopColor="#FFFDF4" stopOpacity="1" />
@@ -349,6 +350,7 @@ const GarlandSvg = () => (
         );
       })}
     </svg>
+    </div>
   </div>
 );
 
