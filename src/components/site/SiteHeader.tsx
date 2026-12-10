@@ -55,7 +55,7 @@ export const SiteHeader = ({
       className={`${sticky ? "sticky top-0" : "relative"} ${open ? "z-[90]" : "z-50"} border-b border-ink/10 bg-paper/90 backdrop-blur`}
       role="banner"
     >
-      <div className="mx-auto flex max-w-[1200px] items-center justify-between px-6 py-4 md:px-10">
+      <div className="mx-auto flex max-w-[1240px] items-center justify-between gap-4 px-5 py-4 sm:px-6 lg:px-8 xl:px-10">
         <Link
           href="/"
           className="inline-flex shrink-0 items-center text-ink no-underline"
@@ -66,46 +66,53 @@ export const SiteHeader = ({
             <img
               src={logo}
               alt={a11y}
-              className="block h-9 w-auto max-w-[200px] object-contain md:h-11 md:max-w-[240px]"
+              className="block h-9 w-auto max-w-[170px] object-contain md:h-10 lg:max-w-[170px] xl:h-11 xl:max-w-[220px]"
             />
           ) : showBrand && text ? (
-            <span className="font-serif text-2xl tracking-[0.35em] md:text-3xl">
+            <span className="font-serif text-xl tracking-[0.28em] sm:text-2xl lg:text-2xl xl:text-3xl xl:tracking-[0.35em]">
               {text}
             </span>
           ) : (
-            <span className="font-sans text-[11px] uppercase tracking-[0.26em] text-ink/45">
+            <span className="whitespace-nowrap font-sans text-[11px] uppercase tracking-[0.22em] text-ink/45">
               На главную
             </span>
           )}
         </Link>
 
         <nav
-          className="hidden items-center gap-8 font-sans text-[12px] uppercase tracking-[0.26em] text-ink/70 md:flex"
+          className="hidden items-center font-sans uppercase text-ink/70 lg:flex lg:gap-4 lg:text-[11px] lg:tracking-[0.16em] xl:gap-7 xl:text-[12px] xl:tracking-[0.22em]"
           aria-label="Основная навигация"
         >
-          <Link href="/#about" className={underlineLink}>
+          <Link href="/#about" className={`${underlineLink} whitespace-nowrap`}>
             О кафе
           </Link>
-          <Link href="/#visit" className={underlineLink}>
+          <Link href="/#visit" className={`${underlineLink} whitespace-nowrap`}>
             Контакты
+          </Link>
+          <Link
+            href="/sbudetsa"
+            className={`${underlineLink} inline-flex items-center gap-1.5 whitespace-nowrap`}
+          >
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#E0892F]" />
+            Новый год
           </Link>
           <a
             href={site.hero.telegramUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className={underlineLink}
+            className={`${underlineLink} whitespace-nowrap`}
           >
             {site.hero.telegramButtonLabel}
           </a>
           <AccountNav customer={customer} variant="desktop" />
-          <Link href="/menu" className={menuLinkClass}>
+          <Link href="/menu" className={`${menuLinkClass} whitespace-nowrap`}>
             {site.hero.menuButtonLabel}
           </Link>
         </nav>
 
         <button
           type="button"
-          className={`relative grid size-11 place-items-center rounded-full border text-ink transition-[border-color,background-color,color] duration-300 md:hidden ${
+          className={`relative grid size-11 shrink-0 place-items-center rounded-full border text-ink transition-[border-color,background-color,color] duration-300 lg:hidden ${
             open
               ? "border-ink/20 bg-ink text-paper"
               : "border-ink/12 bg-paper/80 hover:border-clay/40 hover:bg-sand/80"

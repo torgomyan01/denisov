@@ -24,6 +24,7 @@ export type CartProduct = {
   categoryId: string;
   categoryName: string;
   modifiers: CartModifier[];
+  isPreorder?: boolean;
 };
 
 export type CartLine = CartProduct & {

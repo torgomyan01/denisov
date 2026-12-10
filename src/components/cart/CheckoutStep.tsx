@@ -10,8 +10,15 @@ import {
   ShieldCheck,
   UserRound,
 } from "lucide-react";
-import { useMemo, useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from "react";
 import { placeOrderAction } from "@/actions/orders";
+import { getPreorderCheckoutDataAction } from "@/actions/preorder";
+import {
+  PREORDER_SERVING_OPTIONS,
+  type PreorderServingMode,
+  type PreorderSettingsData,
+  type PreorderSlotAvailability,
+} from "@/lib/preorder";
 import { hasHouseNumber } from "@/lib/address-validation";
 import {
   cartCheckoutEnter,
@@ -81,10 +88,40 @@ export const CheckoutStep = ({
 }: CheckoutStepProps) => {
   const cartState = useAppSelector((s: RootState) => s.cart);
   const items = cartState.items as CartLine[];
+  const isPreorderCart = useMemo(
+    () => items.some((i) => Boolean(i.isPreorder)),
+    [items],
+  );
   const total = cartSubtotal(items);
   const isDelivery = cartState.fulfillmentMode === "delivery";
-  const deliveryOnlyOnline = isDelivery && !deliveryPayOnReceiptEnabled;
-  const showOnReceiptOption = !isDelivery || deliveryPayOnReceiptEnabled;
+  const deliveryOnlyOnline =
+    (isDelivery && !deliveryPayOnReceiptEnabled) || isPreorderCart;
+  const showOnReceiptOption =
+    !isPreorderCart && (!isDelivery || deliveryPayOnReceiptEnabled);
+
+  const [preorderSettings, setPreorderSettings] =
+    useState<PreorderSettingsData | null>(null);
+  const [preorderSlots, setPreorderSlots] = useState<PreorderSlotAvailability[]>(
+    [],
+  );
+  const [preorderSlotId, setPreorderSlotId] = useState("");
+  const [servingMode, setServingMode] =
+    useState<PreorderServingMode>("cafe_packaging");
+
+  useEffect(() => {
+    if (!isPreorderCart) return;
+    let active = true;
+    void getPreorderCheckoutDataAction().then((res) => {
+      if (!active || !res.success || !res.data) return;
+      setPreorderSettings(res.data.settings);
+      setPreorderSlots(res.data.slots);
+      const firstAvail = res.data.slots.find((s) => s.available);
+      if (firstAvail) setPreorderSlotId(firstAvail.id);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isPreorderCart]);
   const nutrition = useMemo(
     () => cartNutritionTotals(items, menu),
     [items, menu],
@@ -123,6 +160,16 @@ export const CheckoutStep = ({
           ? { method: "card" as const }
           : { method: "on_receipt" as const };
 
+      let utm = { utmSource: "", utmMedium: "", utmCampaign: "" };
+      if (typeof window !== "undefined") {
+        try {
+          const raw = window.sessionStorage.getItem("denisov_utm");
+          if (raw) utm = { ...utm, ...JSON.parse(raw) };
+        } catch {
+          /* ignore */
+        }
+      }
+
       const result = await placeOrderAction({
         cart: cartSnapshot(cartState),
         customerName: name.trim(),
@@ -136,6 +183,15 @@ export const CheckoutStep = ({
                 floor: floor.trim(),
                 courierComment: courierComment.trim(),
                 intercom: intercom.trim(),
+              },
+            }
+          : {}),
+        ...(isPreorderCart
+          ? {
+              preorder: {
+                slotId: preorderSlotId,
+                servingMode,
+                ...utm,
               },
             }
           : {}),
@@ -163,6 +219,10 @@ export const CheckoutStep = ({
     }
     if (isDelivery && !apartment.trim()) {
       setError("Укажите квартиру или офис");
+      return;
+    }
+    if (isPreorderCart && !preorderSlotId) {
+      setError("Выберите дату и интервал выдачи новогоднего предзаказа");
       return;
     }
     if (deliveryOnlyOnline && activePayMethod !== "card") {
@@ -208,6 +268,78 @@ export const CheckoutStep = ({
         />
         Назад к корзине
       </button>
+
+      {isPreorderCart && (
+        <div className="space-y-4 rounded-2xl border border-[#E0892F]/35 bg-[#FBF8F1] p-4 shadow-xs">
+          <div className="rounded-xl bg-[#211E19] px-3.5 py-2.5 text-xs text-[#F2C891]">
+            {preorderSettings?.cartBannerText ||
+              "Новогодний предзаказ — выдача 30 и 31 декабря"}
+          </div>
+
+          <div className="space-y-2">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ink/65">
+              Дата и интервал
+            </p>
+            <div className="grid gap-2">
+              {preorderSlots.map((slot) => {
+                const selected = preorderSlotId === slot.id;
+                return (
+                  <button
+                    key={slot.id}
+                    type="button"
+                    disabled={!slot.available}
+                    onClick={() => setPreorderSlotId(slot.id)}
+                    className={`flex items-center justify-between rounded-xl border px-3 py-2.5 text-left text-xs transition ${
+                      selected
+                        ? "border-clay bg-clay/10 text-ink font-medium"
+                        : "border-ink/10 bg-white/80 text-ink/80 hover:border-ink/25"
+                    } disabled:cursor-not-allowed disabled:opacity-45`}
+                  >
+                    <span>
+                      {slot.dateLabel}, {slot.timeFrom}–{slot.timeTo}
+                    </span>
+                    <span className="text-[10px] uppercase tracking-wider text-ink/50">
+                      {!slot.available
+                        ? "Мест нет"
+                        : slot.remaining !== null
+                          ? `осталось ${slot.remaining}`
+                          : "свободно"}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ink/65">
+              Подача
+            </p>
+            <div className="grid gap-2">
+              {PREORDER_SERVING_OPTIONS.map((opt) => {
+                const selected = servingMode === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setServingMode(opt.value)}
+                    className={`rounded-xl border px-3 py-2.5 text-left transition ${
+                      selected
+                        ? "border-clay bg-clay/10 text-ink"
+                        : "border-ink/10 bg-white/80 text-ink/80 hover:border-ink/25"
+                    }`}
+                  >
+                    <div className="text-xs font-medium">{opt.label}</div>
+                    <div className="mt-0.5 text-[11px] text-ink/55">
+                      {opt.hint}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
 
       <ol
         className={`${cartStepsList} mt-[0.15rem] mb-[0.35rem]`}

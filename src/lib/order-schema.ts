@@ -35,6 +35,14 @@ export const deliveryDetailsSchema = z.object({
   courierComment: optionalDoorField(500),
 });
 
+export const preorderCheckoutSchema = z.object({
+  slotId: z.string().trim().min(1, "Выберите дату и интервал выдачи").max(64),
+  servingMode: z.enum(["cafe_packaging", "own_dishes"]),
+  utmSource: z.string().trim().max(120).optional().default(""),
+  utmMedium: z.string().trim().max(120).optional().default(""),
+  utmCampaign: z.string().trim().max(120).optional().default(""),
+});
+
 export const placeOrderSchema = z
   .object({
     cart: persistedCartSchema,
@@ -42,6 +50,7 @@ export const placeOrderSchema = z
     customerPhone: z.string().trim().min(5).max(32),
     payment: placeOrderPaymentSchema,
     deliveryDetails: deliveryDetailsSchema.optional(),
+    preorder: preorderCheckoutSchema.optional(),
   })
   .superRefine((data, ctx) => {
     if (data.cart.fulfillmentMode !== "delivery") return;

@@ -42,6 +42,12 @@ type OverrideRow = {
   inStock: boolean;
   showInUpsell: boolean;
   upsellSortOrder: number;
+  landings: string;
+  showInMenu: boolean;
+  guestsLabel: string;
+  landingCategory: string;
+  landingSortOrder: number;
+  isPreorder: boolean;
 };
 
 const mergeItem = (
@@ -67,6 +73,12 @@ const mergeItem = (
         : true,
     showInUpsell: override ? override.showInUpsell : false,
     upsellSortOrder: override ? override.upsellSortOrder : 0,
+    landings: override ? override.landings : "",
+    showInMenu: override ? override.showInMenu : true,
+    guestsLabel: override ? override.guestsLabel : "",
+    landingCategory: override ? override.landingCategory : "",
+    landingSortOrder: override ? override.landingSortOrder : 0,
+    isPreorder: override ? override.isPreorder : false,
     iikoProductId: catalogItem.productId,
     modifierGroups: (catalogItem.modifierGroups || []).map((group) => ({
       id: group.id,

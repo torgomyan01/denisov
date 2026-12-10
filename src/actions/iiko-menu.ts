@@ -34,6 +34,7 @@ const IMAGE_EXT = new Set([
 const revalidateMenuPaths = () => {
   revalidatePath("/");
   revalidatePath("/menu");
+  revalidatePath("/sbudetsa");
   revalidatePath("/admin");
 };
 
@@ -218,6 +219,12 @@ export type IikoMenuItemEditPayload = {
     inStock: boolean;
     showInUpsell: boolean;
     upsellSortOrder: number;
+    landings: string;
+    showInMenu: boolean;
+    guestsLabel: string;
+    landingCategory: string;
+    landingSortOrder: number;
+    isPreorder: boolean;
   };
 };
 
@@ -298,6 +305,12 @@ export const getIikoMenuItemEditAction = async (
           inStock: row ? row.inStock : true,
           showInUpsell: row ? row.showInUpsell : false,
           upsellSortOrder: row ? row.upsellSortOrder : 0,
+          landings: row?.landings ?? "",
+          showInMenu: row ? row.showInMenu : true,
+          guestsLabel: row?.guestsLabel ?? "",
+          landingCategory: row?.landingCategory ?? "",
+          landingSortOrder: row ? row.landingSortOrder : 0,
+          isPreorder: row ? row.isPreorder : false,
         },
       },
     };
@@ -350,6 +363,12 @@ export const upsertIikoMenuOverrideAction = async (
         inStock: data.inStock,
         showInUpsell: data.showInUpsell,
         upsellSortOrder: data.upsellSortOrder,
+        landings: data.landings.trim(),
+        showInMenu: data.showInMenu,
+        guestsLabel: data.guestsLabel.trim(),
+        landingCategory: data.landingCategory.trim(),
+        landingSortOrder: data.landingSortOrder,
+        isPreorder: data.isPreorder,
       },
       update: {
         name: data.name.trim(),
@@ -365,6 +384,12 @@ export const upsertIikoMenuOverrideAction = async (
         inStock: data.inStock,
         showInUpsell: data.showInUpsell,
         upsellSortOrder: data.upsellSortOrder,
+        landings: data.landings.trim(),
+        showInMenu: data.showInMenu,
+        guestsLabel: data.guestsLabel.trim(),
+        landingCategory: data.landingCategory.trim(),
+        landingSortOrder: data.landingSortOrder,
+        isPreorder: data.isPreorder,
       },
     });
 

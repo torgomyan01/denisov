@@ -27,6 +27,12 @@ import {
   isPointInDeliveryZone,
 } from "@/lib/delivery-pricing";
 import { isCafeOpenNow } from "@/lib/cart-fulfillment";
+import { getPreorderSlotAvailability } from "@/actions/preorder";
+import {
+  computePrepaymentRub,
+  formatSlotLabel,
+  isPreorderOpen,
+} from "@/lib/preorder";
 import { createDefaultDeliverySettings } from "@/lib/delivery-defaults";
 import { isIikoConfigured } from "@/lib/iiko/config";
 import { autoRetryFailedIikoCreations } from "@/lib/iiko/auto-retry-create";
@@ -83,8 +89,51 @@ export const placeOrderAction = async (
       };
     }
 
-    const { cart, customerName, customerPhone, payment, deliveryDetails } =
+    const { cart, customerName, customerPhone, payment, deliveryDetails, preorder } =
       parsed.data;
+
+    let preorderMeta: {
+      slotId: string;
+      slotLabel: string;
+      servingMode: string;
+      prepaymentPercent: number;
+      utmSource: string;
+      utmMedium: string;
+      utmCampaign: string;
+    } | null = null;
+
+    if (preorder) {
+      if (payment.method !== "card") {
+        return {
+          success: false,
+          error: "Новогодний предзаказ оформляется только с онлайн-оплатой",
+        };
+      }
+      const { settings: preSettings, slots: preSlots } =
+        await getPreorderSlotAvailability();
+      if (!isPreorderOpen(preSettings)) {
+        return {
+          success: false,
+          error: "Приём новогодних предзаказов завершён",
+        };
+      }
+      const chosenSlot = preSlots.find((s) => s.id === preorder.slotId);
+      if (!chosenSlot || !chosenSlot.available) {
+        return {
+          success: false,
+          error: "Выбранный интервал уже заполнен — выберите другое время",
+        };
+      }
+      preorderMeta = {
+        slotId: chosenSlot.id,
+        slotLabel: formatSlotLabel(chosenSlot),
+        servingMode: preorder.servingMode,
+        prepaymentPercent: preSettings.prepaymentPercent,
+        utmSource: preorder.utmSource || "",
+        utmMedium: preorder.utmMedium || "",
+        utmCampaign: preorder.utmCampaign || "",
+      };
+    }
 
     if (!cart.items.length) {
       return { success: false, error: "Корзина пуста" };
@@ -334,6 +383,16 @@ export const placeOrderAction = async (
             scheduledAt && !Number.isNaN(scheduledAt.getTime())
               ? scheduledAt
               : null,
+          isPreorder: Boolean(preorderMeta),
+          preorderSlotId: preorderMeta?.slotId ?? null,
+          preorderSlotLabel: preorderMeta?.slotLabel ?? "",
+          servingMode: preorderMeta?.servingMode ?? "",
+          prepaymentRub: preorderMeta
+            ? computePrepaymentRub(totalRub, preorderMeta.prepaymentPercent)
+            : 0,
+          utmSource: preorderMeta?.utmSource ?? "",
+          utmMedium: preorderMeta?.utmMedium ?? "",
+          utmCampaign: preorderMeta?.utmCampaign ?? "",
           paidAt: null,
           statusUpdatedAt: now,
           items: {
@@ -360,9 +419,13 @@ export const placeOrderAction = async (
     let paymentUrl: string | undefined;
 
     if (isPrepaid) {
+      const chargeRub =
+        order.isPreorder && order.prepaymentRub > 0
+          ? order.prepaymentRub
+          : order.totalRub;
       const registered = await sberRegisterOrder({
         orderNumber: order.number,
-        amountRub: order.totalRub,
+        amountRub: chargeRub,
         description: `Заказ ${order.number} - ДЕНИСОВ`,
         customerEmail: order.customerEmail || undefined,
         customerPhone: order.customerPhone,

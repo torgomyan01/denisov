@@ -85,7 +85,12 @@ export const MenuPageView = ({ site, customer }: MenuPageProps) => {
 
   const categories = useMemo(() => {
     const visibleItem = (it: MenuItem | undefined): boolean =>
-      Boolean(it && (it.name || it.price) && it.showInDelivery !== false);
+      Boolean(
+        it &&
+          (it.name || it.price) &&
+          it.showInDelivery !== false &&
+          it.showInMenu !== false,
+      );
 
     return (menu.categories || [])
       .filter(

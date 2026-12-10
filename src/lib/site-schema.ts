@@ -36,6 +36,12 @@ const menuItemSchema = z.object({
   inStock: z.boolean().default(true),
   showInUpsell: z.boolean().default(false),
   upsellSortOrder: z.number().int().default(0),
+  landings: z.string().default(""),
+  showInMenu: z.boolean().default(true),
+  guestsLabel: z.string().default(""),
+  landingCategory: z.string().default(""),
+  landingSortOrder: z.number().int().default(0),
+  isPreorder: z.boolean().default(false),
   iikoProductId: z.string().default(""),
   modifierGroups: z.array(menuModifierGroupSchema).default([]),
 });

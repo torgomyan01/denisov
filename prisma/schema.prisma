@@ -184,15 +184,66 @@ model IikoMenuOverride {
   protein         Float?
   fat             Float?
   carbs           Float?
-  showInDelivery  Boolean  @default(true)
-  inStock         Boolean  @default(true)
-  showInUpsell    Boolean  @default(false)
-  upsellSortOrder Int      @default(0)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  showInDelivery   Boolean  @default(true)
+  inStock          Boolean  @default(true)
+  showInUpsell     Boolean  @default(false)
+  upsellSortOrder  Int      @default(0)
+  /// Comma-separated landing slugs, e.g. "sbudetsa"
+  landings         String   @default("") @db.VarChar(255)
+  /// Show in main /menu catalog (false = landing-only)
+  showInMenu       Boolean  @default(true)
+  /// e.g. "на 4 гостей"
+  guestsLabel      String   @default("") @db.VarChar(100)
+  /// Optional grouping on landing page, e.g. "Салаты"
+  landingCategory  String   @default("") @db.VarChar(100)
+  landingSortOrder Int      @default(0)
+  /// Pre-order item (cannot be mixed with regular menu items in cart)
+  isPreorder       Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   @@index([showInDelivery, inStock])
   @@index([showInUpsell, upsellSortOrder])
+  @@index([isPreorder, landingSortOrder])
+}
+
+/// Curated pre-order sets (e.g. New Year sets on /sbudetsa).
+model PreorderSet {
+  id           String   @id @default(cuid())
+  name         String   @db.VarChar(255)
+  guestsLabel  String   @default("") @db.VarChar(100)
+  image        String   @default("") @db.VarChar(500)
+  /// JSON array of { name: string, weight: string }
+  itemsJson    String   @default("[]") @db.Text
+  priceRub     Int      @default(0)
+  compareAtRub Int?
+  landings     String   @default("sbudetsa") @db.VarChar(255)
+  showInMenu   Boolean  @default(false)
+  isActive     Boolean  @default(true)
+  inStock      Boolean  @default(true)
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([isActive, sortOrder])
+}
+
+/// Singleton settings for New Year / seasonal pre-orders.
+model PreorderSettings {
+  id                    String    @id @default("main")
+  enabled               Boolean   @default(true)
+  acceptUntil           DateTime?
+  dishDropoffUntil      String    @default("27 декабря") @db.VarChar(120)
+  pickupDatesLabel      String    @default("30 и 31 декабря") @db.VarChar(120)
+  /// JSON array of PreorderSlot
+  slotsJson             String    @default("[]") @db.Text
+  deliveryFeeRub        Int       @default(500)
+  freeDeliveryFromRub   Int       @default(0)
+  prepaymentPercent     Int       @default(100)
+  paymentTimeoutMinutes Int       @default(30)
+  cartBannerText        String    @default("Новогодний предзаказ — выдача 30 и 31 декабря") @db.VarChar(500)
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
 }
 
 /// Singleton delivery section settings (banner, fees, legacy zone, orders toggle).
@@ -382,6 +433,17 @@ model Order {
   /// asap | scheduled
   timeMode            String          @default("asap") @db.VarChar(16)
   scheduledAt         DateTime?
+  /// Pre-order fields
+  isPreorder          Boolean         @default(false)
+  preorderSlotId      String?         @db.VarChar(64)
+  preorderSlotLabel   String          @default("") @db.VarChar(120)
+  /// "" | "cafe_packaging" | "own_dishes"
+  servingMode         String          @default("") @db.VarChar(32)
+  /// Online prepayment amount in rubles
+  prepaymentRub       Int             @default(0)
+  utmSource           String          @default("") @db.VarChar(120)
+  utmMedium           String          @default("") @db.VarChar(120)
+  utmCampaign         String          @default("") @db.VarChar(120)
   paidAt              DateTime?
   fulfilledAt         DateTime?
   /// iiko Cloud delivery order id (UUID), set after /api/1/deliveries/create
@@ -400,6 +462,7 @@ model Order {
   @@index([customerId, createdAt])
   @@index([createdAt])
   @@index([iikoOrderId])
+  @@index([isPreorder, preorderSlotId])
 }
 
 model OrderItem {
@@ -467,6 +530,7 @@ model CustomerCartItem {
   qty          Int          @default(1)
   /// JSON: selected iiko modifiers
   modifiersJson String      @default("[]") @db.VarChar(2000)
+  isPreorder   Boolean      @default(false)
 
   @@unique([cartId, lineKey])
   @@index([cartId])

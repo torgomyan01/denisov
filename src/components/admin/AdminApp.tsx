@@ -72,6 +72,7 @@ import { OrderDetailPanel } from "@/components/admin/OrderDetailPage";
 import { OrdersPanel } from "@/components/admin/OrdersPanel";
 import { IikoOrdersPanel } from "@/components/admin/IikoOrdersPanel";
 import { DeliveryPanel } from "@/components/admin/DeliveryPanel";
+import { PreorderPanel } from "@/components/admin/PreorderPanel";
 import { PickupPointsPanel } from "@/components/admin/PickupPointsPanel";
 import { AdminDocsPanel } from "@/components/admin/AdminDocsPanel";
 import { UsersPanel } from "@/components/admin/UsersPanel";
@@ -93,6 +94,7 @@ const TABS = [
   "about",
   "contacts",
   "menu",
+  "preorder",
   "delivery",
   "pickup",
   "orders",
@@ -108,6 +110,7 @@ const TAB_LABELS: Record<TabId, string> = {
   about: "О кафе",
   contacts: "Контакты",
   menu: "Меню",
+  preorder: "Предзаказ (НГ)",
   delivery: "Доставка",
   pickup: "Самовывоз",
   orders: "Заказы",
@@ -122,6 +125,7 @@ const TAB_HINTS: Record<TabId, string> = {
   about: "Тексты и три ключевые цифры",
   contacts: "Телефон, адрес, SEO и футер",
   menu: "Категории, позиции, доставка и допродажа",
+  preorder: "Новогодний предзаказ /sbudetsa: готовые сеты, слоты и настройки",
   delivery: "Зоны на карте, цены доставки и приём заказов",
   pickup: "Точки самовывоза: название, телефон, адрес и карта",
   orders: "Заказы клиентов: статусы от кухни до выдачи",
@@ -151,7 +155,7 @@ const NAV_GROUPS: readonly NavGroup[] = [
     id: "catalog",
     label: "Каталог",
     icon: "sections",
-    items: ["menu"],
+    items: ["menu", "preorder"],
   },
 ];
 
@@ -1403,6 +1407,14 @@ export default function AdminApp() {
                     showToast={showToast}
                     patchSite={patchSite}
                     onSiteReload={applySavedSite}
+                  />
+                ) : null}
+
+                {tab === "preorder" ? (
+                  <PreorderPanel
+                    onToast={(msg, isError) =>
+                      showToast(msg, isError ? "error" : "success")
+                    }
                   />
                 ) : null}
 

@@ -43,6 +43,7 @@
   --animate-fade-in: fadeIn 0.25s ease both;
   --animate-spin: spin 0.7s linear infinite;
   --animate-admin-badge: adminBadgePulse 1.6s ease-in-out infinite;
+  --animate-sbudetsa-marquee: sbudetsaMarquee 36s linear infinite;
 }
 
 @font-face {
@@ -424,6 +425,37 @@ body {
   50% {
     transform: scale(1.08);
     opacity: 0.85;
+  }
+}
+
+@keyframes sbudetsaMarquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes garlandTwinkle {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: scale(0.94);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes garlandSway {
+  0%,
+  100% {
+    transform: rotate(-1.6deg);
+  }
+  50% {
+    transform: rotate(1.6deg);
   }
 }
 

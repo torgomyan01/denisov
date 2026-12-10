@@ -96,6 +96,17 @@ export interface MenuItem {
   inStock: boolean;
   showInUpsell: boolean;
   upsellSortOrder: number;
+  /** Comma-separated landing slugs, e.g. "sbudetsa" */
+  landings: string;
+  /** Show in main /menu catalog (false = landing-only) */
+  showInMenu: boolean;
+  /** e.g. "на 4 гостей" */
+  guestsLabel: string;
+  /** Optional grouping on landing page, e.g. "Салаты" */
+  landingCategory: string;
+  landingSortOrder: number;
+  /** Pre-order item (cannot be mixed with regular menu items in cart) */
+  isPreorder: boolean;
   /** iiko Cloud productId (UUID). Empty until mapped in admin. */
   iikoProductId: string;
   /** From iiko external menu — empty when product has no modifiers. */

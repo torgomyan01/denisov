@@ -54,6 +54,12 @@ const mapMenuItem = (item: {
     inStock: item.inStock !== false,
     showInUpsell: Boolean(item.showInUpsell),
     upsellSortOrder: parseNonNegInt(item.upsellSortOrder, 0),
+    landings: "",
+    showInMenu: true,
+    guestsLabel: "",
+    landingCategory: "",
+    landingSortOrder: 0,
+    isPreorder: false,
     iikoProductId: (item.iikoProductId ?? "").trim(),
     modifierGroups: Array.isArray(item.modifierGroups)
       ? item.modifierGroups.map((group) => ({

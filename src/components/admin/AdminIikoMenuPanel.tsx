@@ -227,6 +227,12 @@ export const AdminIikoMenuPanel = ({
         inStock: item.inStock !== false,
         showInUpsell: Boolean(item.showInUpsell),
         upsellSortOrder: item.upsellSortOrder || 0,
+        landings: item.landings || "",
+        showInMenu: item.showInMenu !== false,
+        guestsLabel: item.guestsLabel || "",
+        landingCategory: item.landingCategory || "",
+        landingSortOrder: item.landingSortOrder || 0,
+        isPreorder: Boolean(item.isPreorder),
       },
       clearImage: false,
     });
@@ -297,6 +303,12 @@ export const AdminIikoMenuPanel = ({
         inStock: edit.draft.inStock,
         showInUpsell: edit.draft.showInUpsell,
         upsellSortOrder: edit.draft.upsellSortOrder,
+        landings: edit.draft.landings,
+        showInMenu: edit.draft.showInMenu,
+        guestsLabel: edit.draft.guestsLabel,
+        landingCategory: edit.draft.landingCategory,
+        landingSortOrder: edit.draft.landingSortOrder,
+        isPreorder: edit.draft.isPreorder,
         clearImage: edit.clearImage,
         image: edit.clearImage ? undefined : edit.draft.image || undefined,
       });
@@ -919,6 +931,72 @@ export const AdminIikoMenuPanel = ({
                     patchDraft((row) => {
                       const n = Number(v);
                       row.upsellSortOrder =
+                        Number.isFinite(n) && n >= 0 ? Math.round(n) : 0;
+                    })
+                  }
+                />
+              </div>
+
+              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-clay">
+                Лендинг и предзаказ (/sbudetsa)
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <ToggleField
+                  label="Показывать в основном меню"
+                  checked={edit.draft.showInMenu !== false}
+                  onChange={(v) =>
+                    patchDraft((row) => {
+                      row.showInMenu = v;
+                    })
+                  }
+                />
+                <ToggleField
+                  label="Предзаказ (нельзя смешивать в корзине)"
+                  checked={Boolean(edit.draft.isPreorder)}
+                  onChange={(v) =>
+                    patchDraft((row) => {
+                      row.isPreorder = v;
+                    })
+                  }
+                />
+                <Field
+                  label="Лендинги (через запятую)"
+                  value={edit.draft.landings || ""}
+                  placeholder="sbudetsa"
+                  onChange={(v) =>
+                    patchDraft((row) => {
+                      row.landings = v;
+                    })
+                  }
+                />
+                <Field
+                  label="Подпись гостей"
+                  value={edit.draft.guestsLabel || ""}
+                  placeholder="на 4 гостей"
+                  onChange={(v) =>
+                    patchDraft((row) => {
+                      row.guestsLabel = v;
+                    })
+                  }
+                />
+                <Field
+                  label="Раздел на лендинге"
+                  value={edit.draft.landingCategory || ""}
+                  placeholder="Салаты / Закуски / Горячее и выпечка"
+                  onChange={(v) =>
+                    patchDraft((row) => {
+                      row.landingCategory = v;
+                    })
+                  }
+                />
+                <Field
+                  label="Порядок на лендинге"
+                  type="number"
+                  value={String(edit.draft.landingSortOrder || 0)}
+                  onChange={(v) =>
+                    patchDraft((row) => {
+                      const n = Number(v);
+                      row.landingSortOrder =
                         Number.isFinite(n) && n >= 0 ? Math.round(n) : 0;
                     })
                   }

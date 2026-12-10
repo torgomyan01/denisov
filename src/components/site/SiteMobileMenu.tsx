@@ -85,6 +85,7 @@ export const SiteMobileMenu = ({
   const items: NavItem[] = [
     { href: "/#about", label: "О кафе" },
     { href: "/#visit", label: "Контакты" },
+    { href: "/sbudetsa", label: "Новый год" },
     {
       href: site.hero.telegramUrl,
       label: site.hero.telegramButtonLabel || "Telegram",

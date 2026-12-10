@@ -188,6 +188,10 @@ export type OrderPublic = {
   deliveryLng: number | null;
   timeMode: string;
   scheduledAt: string | null;
+  isPreorder: boolean;
+  preorderSlotLabel: string;
+  servingMode: string;
+  prepaymentRub: number;
   paidAt: string | null;
   fulfilledAt: string | null;
   iikoOrderId: string | null;
@@ -227,6 +231,10 @@ export const toOrderPublic = (row: {
   deliveryLng: number | null;
   timeMode: string;
   scheduledAt: Date | null;
+  isPreorder?: boolean | null;
+  preorderSlotLabel?: string | null;
+  servingMode?: string | null;
+  prepaymentRub?: number | null;
   paidAt: Date | null;
   fulfilledAt: Date | null;
   iikoOrderId?: string | null;
@@ -279,6 +287,10 @@ export const toOrderPublic = (row: {
   deliveryLng: row.deliveryLng,
   timeMode: row.timeMode,
   scheduledAt: row.scheduledAt ? row.scheduledAt.toISOString() : null,
+  isPreorder: Boolean(row.isPreorder),
+  preorderSlotLabel: row.preorderSlotLabel ?? "",
+  servingMode: row.servingMode ?? "",
+  prepaymentRub: row.prepaymentRub ?? 0,
   paidAt: row.paidAt ? row.paidAt.toISOString() : null,
   fulfilledAt: row.fulfilledAt ? row.fulfilledAt.toISOString() : null,
   iikoOrderId: row.iikoOrderId ?? null,
