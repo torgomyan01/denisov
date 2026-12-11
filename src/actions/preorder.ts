@@ -51,6 +51,7 @@ const preorderSettingsSchema = z.object({
   prepaymentPercent: z.number().int().min(1).max(100),
   paymentTimeoutMinutes: z.number().int().min(5).max(1440),
   cartBannerText: z.string().trim().max(500),
+  heroImage: z.string().trim().max(500).default(""),
 });
 
 const setItemRowSchema = z.object({
@@ -118,6 +119,7 @@ export const getPreorderSettings = async (): Promise<PreorderSettingsData> => {
       prepaymentPercent: row.prepaymentPercent,
       paymentTimeoutMinutes: row.paymentTimeoutMinutes,
       cartBannerText: row.cartBannerText,
+      heroImage: row.heroImage,
     };
   } catch {
     return createDefaultPreorderSettings();
@@ -225,6 +227,7 @@ export const savePreorderSettingsAction = async (
         prepaymentPercent: d.prepaymentPercent,
         paymentTimeoutMinutes: d.paymentTimeoutMinutes,
         cartBannerText: d.cartBannerText,
+        heroImage: d.heroImage,
       },
       update: {
         enabled: d.enabled,
@@ -237,6 +240,7 @@ export const savePreorderSettingsAction = async (
         prepaymentPercent: d.prepaymentPercent,
         paymentTimeoutMinutes: d.paymentTimeoutMinutes,
         cartBannerText: d.cartBannerText,
+        heroImage: d.heroImage,
       },
     });
 
@@ -355,6 +359,41 @@ export const uploadPreorderSetImageAction = async (
     const raw = Buffer.from(await file.arrayBuffer());
     const optimized = await optimizeImageUpload(raw, ext);
     const filename = `set-${Date.now()}-${randomBytes(4).toString("hex")}${optimized.ext}`;
+    const saved = await saveUploadBytes(filename, optimized.buffer);
+
+    return { success: true, data: { url: saved.publicPath } };
+  } catch (error) {
+    return {
+      success: false,
+      error:
+        error instanceof Error ? error.message : "Не удалось загрузить фото",
+    };
+  }
+};
+
+export const uploadPreorderHeroImageAction = async (
+  formData: FormData,
+): Promise<ActionResult<{ url: string }>> => {
+  try {
+    await requireAuth();
+    const file = formData.get("file");
+    if (!(file instanceof File) || file.size === 0) {
+      return { success: false, error: "Выберите изображение" };
+    }
+    if (file.size > MAX_UPLOAD_BYTES) {
+      return { success: false, error: formatUploadLimitError() };
+    }
+    const ext = extname(file.name).toLowerCase() || ".jpg";
+    if (!SET_IMAGE_EXT.has(ext)) {
+      return {
+        success: false,
+        error: "Поддерживаются JPG, PNG, WebP, GIF или HEIC",
+      };
+    }
+
+    const raw = Buffer.from(await file.arrayBuffer());
+    const optimized = await optimizeImageUpload(raw, ext);
+    const filename = `sbudetsa-hero-${Date.now()}-${randomBytes(4).toString("hex")}${optimized.ext}`;
     const saved = await saveUploadBytes(filename, optimized.buffer);
 
     return { success: true, data: { url: saved.publicPath } };

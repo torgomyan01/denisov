@@ -462,7 +462,8 @@ export const SbudetsaClient = ({
     dispatch(openCart());
   };
 
-  const heroImage = site.hero.featuredImage || "/sbudetsa/hero-table.jpg";
+  const heroImage =
+    settings.heroImage || site.hero.featuredImage || "/sbudetsa/hero-table.jpg";
 
   return (
     <div className="min-h-screen bg-paper text-ink">

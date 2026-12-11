@@ -53,6 +53,7 @@ export interface PreorderSettingsData {
   prepaymentPercent: number;
   paymentTimeoutMinutes: number;
   cartBannerText: string;
+  heroImage: string;
 }
 
 export type PreorderServingMode = "cafe_packaging" | "own_dishes";
@@ -124,6 +125,7 @@ export const createDefaultPreorderSettings = (): PreorderSettingsData => ({
   prepaymentPercent: 100,
   paymentTimeoutMinutes: 30,
   cartBannerText: "Новогодний предзаказ — выдача 30 и 31 декабря",
+  heroImage: "",
 });
 
 export const parsePreorderSlots = (raw: string | null | undefined): PreorderSlot[] => {

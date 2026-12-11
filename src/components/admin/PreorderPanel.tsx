@@ -28,6 +28,7 @@ import {
   getSbudetsaMenuCatalogAction,
   savePreorderSetAction,
   savePreorderSettingsAction,
+  uploadPreorderHeroImageAction,
   uploadPreorderSetImageAction,
   type SbudetsaCatalogItem,
 } from "@/actions/preorder";
@@ -116,9 +117,11 @@ export const PreorderPanel = ({ onToast }: PreorderPanelProps) => {
   const [setPickerOpen, setSetPickerOpen] = useState(false);
   const [setPickerSearch, setSetPickerSearch] = useState("");
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [uploadingHeroImage, setUploadingHeroImage] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const heroFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -248,6 +251,34 @@ export const PreorderPanel = ({ onToast }: PreorderPanelProps) => {
       ...prev,
       slots: prev.slots.filter((_, i) => i !== idx),
     }));
+  };
+
+  const handleUploadHeroImage = async (file: File) => {
+    setUploadingHeroImage(true);
+    setSettingsError("");
+    try {
+      const processed = await compressProductImageForUpload(file);
+      if (processed.size > MAX_UPLOAD_BYTES) {
+        const msg = `Файл больше ${MAX_UPLOAD_LABEL}. Выберите другое фото.`;
+        setSettingsError(msg);
+        onToast(msg, true);
+        return;
+      }
+      const fd = new FormData();
+      fd.append("file", processed);
+      const res = await uploadPreorderHeroImageAction(fd);
+      if (!res.success || !res.data) {
+        const msg = res.success ? "Ошибка загрузки" : res.error;
+        setSettingsError(msg);
+        onToast(msg, true);
+        return;
+      }
+      setSettings((prev) => ({ ...prev, heroImage: res.data!.url }));
+      onToast("Главное фото загружено — нажмите «Сохранить настройки»");
+    } finally {
+      setUploadingHeroImage(false);
+      if (heroFileInputRef.current) heroFileInputRef.current.value = "";
+    }
   };
 
   const handleUploadSetImage = async (file: File) => {
@@ -791,6 +822,86 @@ export const PreorderPanel = ({ onToast }: PreorderPanelProps) => {
               </div>
             </section>
           </div>
+
+          {/* CARD 2.5: HERO IMAGE */}
+          <section className="space-y-4 rounded-2xl border border-ink/10 bg-white/85 p-6 shadow-[0_10px_28px_rgba(33,30,25,0.03)]">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink/8 pb-3.5">
+              <div>
+                <h4 className="font-serif text-xl text-ink">
+                  Главное фото лендинга (/sbudetsa)
+                </h4>
+                <p className="text-xs text-ink/55">
+                  Независимо от главной страницы сайта. Рекомендуемый формат —
+                  вертикальное фото 4:5.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  ref={heroFileInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void handleUploadHeroImage(f);
+                  }}
+                />
+                <button
+                  type="button"
+                  disabled={uploadingHeroImage}
+                  onClick={() => heroFileInputRef.current?.click()}
+                  className={btnLine}
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  {uploadingHeroImage
+                    ? "Загрузка…"
+                    : settings.heroImage
+                      ? "Заменить фото"
+                      : "Загрузить фото"}
+                </button>
+                {settings.heroImage && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSettings((prev) => ({ ...prev, heroImage: "" }))
+                    }
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-danger/25 bg-white px-3.5 py-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-danger transition hover:border-danger hover:bg-danger/5"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Удалить
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
+              <div className="h-36 w-28 shrink-0 overflow-hidden rounded-xl border border-ink/10 bg-sand/40">
+                {settings.heroImage ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={settings.heroImage}
+                    alt="Главное фото /sbudetsa"
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center px-2 text-center text-[10px] uppercase tracking-[0.12em] text-ink/45">
+                    Не задано
+                  </div>
+                )}
+              </div>
+              <div className="space-y-1 text-xs text-ink/65">
+                <p>
+                  {settings.heroImage
+                    ? "Загружено своё фото для новогодней страницы."
+                    : "Пока не загружено — на /sbudetsa временно показывается фото с главной страницы."}
+                </p>
+                <p className="text-[11px] text-ink/45">
+                  После загрузки или удаления нажмите «Сохранить настройки» внизу
+                  страницы.
+                </p>
+              </div>
+            </div>
+          </section>
 
           {/* CARD 3: TIME SLOTS */}
           <section className="space-y-4 rounded-2xl border border-ink/10 bg-white/85 p-6 shadow-[0_10px_28px_rgba(33,30,25,0.03)]">
