@@ -19,6 +19,7 @@ const cartLineSchema = z
     categoryName: z.string().max(255).default(""),
     qty: z.number().int().min(1).max(99),
     modifiers: z.array(cartModifierSchema).max(20).default([]),
+    isPreorder: z.boolean().optional(),
   })
   .transform((line) => {
     const modifiers = line.modifiers ?? [];
@@ -44,6 +45,7 @@ export const persistedCartSchema = z.object({
   deliveryLng: z.number().finite().nullable(),
   timeMode: z.enum(["asap", "scheduled"]),
   scheduledAt: z.string().max(64).nullable(),
+  servingMode: z.enum(["cafe_packaging", "own_dishes"]).default("cafe_packaging"),
 });
 
 export type PersistedCartInput = z.infer<typeof persistedCartSchema>;

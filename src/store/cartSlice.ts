@@ -3,6 +3,7 @@ import type {
   FulfillmentMode,
   PickupTimeMode,
 } from "@/lib/cart-fulfillment";
+import type { PreorderServingMode } from "@/lib/preorder";
 import { buildCartLineKey } from "@/lib/menu-modifiers";
 
 export type CartModifier = {
@@ -42,6 +43,8 @@ export type PersistedCart = {
   deliveryLng: number | null;
   timeMode: PickupTimeMode;
   scheduledAt: string | null;
+  /** Pre-order only: how dishes are packed. */
+  servingMode: PreorderServingMode;
 };
 
 type CartState = {
@@ -61,6 +64,7 @@ type CartState = {
   deliveryCourierComment: string;
   timeMode: PickupTimeMode;
   scheduledAt: string | null;
+  servingMode: PreorderServingMode;
   isOpen: boolean;
 };
 
@@ -119,6 +123,7 @@ const emptyPersisted = (): PersistedCart => ({
   deliveryLng: null,
   timeMode: "asap",
   scheduledAt: null,
+  servingMode: "cafe_packaging",
 });
 
 const normalizeLine = (row: unknown): CartLine | null => {
@@ -141,6 +146,7 @@ const normalizeLine = (row: unknown): CartLine | null => {
     categoryName: typeof r.categoryName === "string" ? r.categoryName : "",
     modifiers,
     qty: Math.max(1, Math.min(99, Math.round(qtyRaw))),
+    ...(r.isPreorder === true ? { isPreorder: true } : {}),
   };
 };
 
@@ -149,6 +155,9 @@ const normalizeMode = (value: unknown): FulfillmentMode =>
 
 const normalizeTimeMode = (value: unknown): PickupTimeMode =>
   value === "scheduled" ? "scheduled" : "asap";
+
+const normalizeServingMode = (value: unknown): PreorderServingMode =>
+  value === "own_dishes" ? "own_dishes" : "cafe_packaging";
 
 export const loadPersistedCart = (): PersistedCart => {
   if (typeof window === "undefined") return emptyPersisted();
@@ -205,6 +214,7 @@ export const loadPersistedCart = (): PersistedCart => {
       deliveryLng: normalizeCoord(data.deliveryLng),
       timeMode: normalizeTimeMode(data.timeMode),
       scheduledAt,
+      servingMode: normalizeServingMode(data.servingMode),
     };
   } catch {
     return emptyPersisted();
@@ -222,6 +232,7 @@ export const cartSnapshot = (state: {
   deliveryLng: number | null;
   timeMode: PickupTimeMode;
   scheduledAt: string | null;
+  servingMode: PreorderServingMode;
 }): PersistedCart => ({
   items: state.items,
   utensils: state.utensils,
@@ -233,6 +244,7 @@ export const cartSnapshot = (state: {
   deliveryLng: state.deliveryLng,
   timeMode: state.timeMode,
   scheduledAt: state.scheduledAt,
+  servingMode: state.servingMode,
 });
 
 /** When true, mutations still update Redux; localStorage writes are skipped (DB sync owns persistence). */
@@ -255,6 +267,7 @@ export const persistCart = (state: {
   deliveryLng: number | null;
   timeMode: PickupTimeMode;
   scheduledAt: string | null;
+  servingMode: PreorderServingMode;
 }): void => {
   if (typeof window === "undefined") return;
   if (cloudPersist) return;
@@ -299,6 +312,7 @@ const initialState: CartState = {
   deliveryCourierComment: "",
   timeMode: "asap",
   scheduledAt: null,
+  servingMode: "cafe_packaging",
   isOpen: false,
 };
 
@@ -317,6 +331,7 @@ const cartSlice = createSlice({
       state.deliveryLng = action.payload.deliveryLng;
       state.timeMode = action.payload.timeMode;
       state.scheduledAt = action.payload.scheduledAt;
+      state.servingMode = action.payload.servingMode;
     },
     openCart(state) {
       state.isOpen = true;
@@ -455,6 +470,10 @@ const cartSlice = createSlice({
       state.pickupPointId = action.payload;
       persistCart(state);
     },
+    setServingMode(state, action: PayloadAction<PreorderServingMode>) {
+      state.servingMode = action.payload;
+      persistCart(state);
+    },
     setDeliveryAddress(state, action: PayloadAction<string>) {
       state.deliveryAddress = action.payload.slice(0, 240);
       persistCart(state);
@@ -548,6 +567,7 @@ export const {
   toggleComment,
   setFulfillmentMode,
   setPickupPointId,
+  setServingMode,
   setDeliveryAddress,
   setDeliveryLocation,
   clearDeliveryLocation,

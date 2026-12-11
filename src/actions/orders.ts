@@ -31,7 +31,9 @@ import { getPreorderSlotAvailability } from "@/actions/preorder";
 import {
   computePrepaymentRub,
   formatSlotLabel,
+  getPreorderDeliveryBlockReason,
   isPreorderOpen,
+  type PreorderServingMode,
 } from "@/lib/preorder";
 import { createDefaultDeliverySettings } from "@/lib/delivery-defaults";
 import { isIikoConfigured } from "@/lib/iiko/config";
@@ -95,7 +97,7 @@ export const placeOrderAction = async (
     let preorderMeta: {
       slotId: string;
       slotLabel: string;
-      servingMode: string;
+      servingMode: PreorderServingMode;
       prepaymentPercent: number;
       utmSource: string;
       utmMedium: string;
@@ -144,6 +146,20 @@ export const placeOrderAction = async (
       return { success: false, error: "Корзина пуста" };
     }
 
+    const preorderLineCount = cart.items.filter((line) => line.isPreorder).length;
+    if (preorder && preorderLineCount !== cart.items.length) {
+      return {
+        success: false,
+        error: "В новогодний предзаказ нельзя добавить обычные блюда — оформите их отдельно",
+      };
+    }
+    if (!preorder && preorderLineCount > 0) {
+      return {
+        success: false,
+        error: "Новогодние блюда оформляются только как предзаказ",
+      };
+    }
+
     if (cart.fulfillmentMode === "pickup" && !cart.pickupPointId) {
       return { success: false, error: "Выберите точку самовывоза" };
     }
@@ -177,7 +193,12 @@ export const placeOrderAction = async (
     const deliverySettings =
       site.delivery ?? createDefaultDeliverySettings();
 
-    if (cart.timeMode === "asap" && !isCafeOpenNow(site.contacts.hours)) {
+    // Pre-order carts have no ASAP choice: the slot from checkout is the time.
+    if (
+      !preorderMeta &&
+      cart.timeMode === "asap" &&
+      !isCafeOpenNow(site.contacts.hours)
+    ) {
       return {
         success: false,
         error: "Кафе сейчас закрыто — выберите время получения",
@@ -332,6 +353,15 @@ export const placeOrderAction = async (
         ? { lat: cart.deliveryLat, lng: cart.deliveryLng }
         : null,
     );
+    if (preorderMeta && cart.fulfillmentMode === "delivery") {
+      const deliveryBlock = getPreorderDeliveryBlockReason(
+        itemsSubtotal,
+        preorderMeta.servingMode,
+      );
+      if (deliveryBlock) {
+        return { success: false, error: deliveryBlock };
+      }
+    }
     if (cart.fulfillmentMode === "delivery" && !totals.meetsMinimum) {
       return {
         success: false,

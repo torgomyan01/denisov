@@ -228,6 +228,26 @@ export const computePrepaymentRub = (
   return Math.max(1, Math.round((totalRub * pct) / 100));
 };
 
+/** Pre-order delivery is offered only from this items subtotal (before delivery fee). */
+export const PREORDER_DELIVERY_MIN_SUBTOTAL_RUB = 10_000;
+
+/**
+ * Why delivery is unavailable for a pre-order cart, or `null` when it is allowed.
+ * Shared by the cart drawer (UI) and `placeOrderAction` (server guard).
+ */
+export const getPreorderDeliveryBlockReason = (
+  itemsSubtotalRub: number,
+  servingMode: PreorderServingMode,
+): string | null => {
+  if (servingMode === "own_dishes") {
+    return "При подаче в вашей посуде доставки нет — только самовывоз";
+  }
+  if (itemsSubtotalRub < PREORDER_DELIVERY_MIN_SUBTOTAL_RUB) {
+    return `Доставка от ${PREORDER_DELIVERY_MIN_SUBTOTAL_RUB.toLocaleString("ru-RU")} ₽ товаров`;
+  }
+  return null;
+};
+
 /** Fallback showcase sets for /sbudetsa before admin creates custom sets. */
 export const DEFAULT_SBUDETSA_SETS: PreorderSetData[] = [
   {

@@ -15,7 +15,6 @@ import { placeOrderAction } from "@/actions/orders";
 import { getPreorderCheckoutDataAction } from "@/actions/preorder";
 import {
   PREORDER_SERVING_OPTIONS,
-  type PreorderServingMode,
   type PreorderSettingsData,
   type PreorderSlotAvailability,
 } from "@/lib/preorder";
@@ -105,8 +104,10 @@ export const CheckoutStep = ({
     [],
   );
   const [preorderSlotId, setPreorderSlotId] = useState("");
-  const [servingMode, setServingMode] =
-    useState<PreorderServingMode>("cafe_packaging");
+  const servingMode = cartState.servingMode;
+  const servingLabel =
+    PREORDER_SERVING_OPTIONS.find((opt) => opt.value === servingMode)?.label ??
+    "";
 
   useEffect(() => {
     if (!isPreorderCart) return;
@@ -317,32 +318,18 @@ export const CheckoutStep = ({
             </div>
           </div>
 
-          <div className="space-y-2">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ink/65">
-              Подача
-            </p>
-            <div className="grid gap-2">
-              {PREORDER_SERVING_OPTIONS.map((opt) => {
-                const selected = servingMode === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => setServingMode(opt.value)}
-                    className={`rounded-xl border px-3 py-2.5 text-left transition ${
-                      selected
-                        ? "border-clay bg-clay/10 text-ink"
-                        : "border-ink/10 bg-white/80 text-ink/80 hover:border-ink/25"
-                    }`}
-                  >
-                    <div className="text-xs font-medium">{opt.label}</div>
-                    <div className="mt-0.5 text-[11px] text-ink/55">
-                      {opt.hint}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+          <div className="flex items-center justify-between gap-3 rounded-xl bg-white/80 px-3 py-2.5 text-xs text-ink/80">
+            <span>
+              Подача:{" "}
+              <strong className="font-medium text-ink">{servingLabel}</strong>
+            </span>
+            <button
+              type="button"
+              onClick={onBack}
+              className="cursor-pointer border-0 bg-transparent text-[11px] font-bold tracking-[0.1em] text-clay uppercase transition-colors hover:text-ink"
+            >
+              Изменить
+            </button>
           </div>
         </div>
       )}

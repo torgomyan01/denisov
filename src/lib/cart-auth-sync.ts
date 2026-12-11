@@ -24,6 +24,7 @@ const emptyGuest = (): PersistedCart => ({
   deliveryLng: null,
   timeMode: "asap",
   scheduledAt: null,
+  servingMode: "cafe_packaging",
 });
 
 /**

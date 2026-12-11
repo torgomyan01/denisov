@@ -46,6 +46,10 @@ import {
   isCafeOpenNow,
 } from "@/lib/cart-fulfillment";
 import { lockBodyScroll } from "@/lib/body-scroll-lock";
+import {
+  PREORDER_SERVING_OPTIONS,
+  getPreorderDeliveryBlockReason,
+} from "@/lib/preorder";
 import type { CustomerPublic } from "@/lib/customer-auth";
 import { formatPrice } from "@/lib/format";
 import type { OrderPublic } from "@/lib/orders";
@@ -84,6 +88,7 @@ import {
   setFulfillmentMode,
   setPickupPointId,
   setScheduledAt,
+  setServingMode,
   setTimeMode,
   toggleComment,
   removeFromCart,
@@ -135,6 +140,14 @@ export const CartDrawer = ({
   const scheduledAt = cartState.scheduledAt;
   const count = cartItemCount(items);
   const subtotal = cartSubtotal(items);
+  const servingMode = cartState.servingMode;
+  const isPreorderCart = useMemo(
+    () => items.some((line) => Boolean(line.isPreorder)),
+    [items],
+  );
+  const deliveryBlockReason = isPreorderCart
+    ? getPreorderDeliveryBlockReason(subtotal, servingMode)
+    : null;
   const totals = useMemo(
     () =>
       calcDeliveryTotals(
@@ -236,6 +249,12 @@ export const CartDrawer = ({
       dispatch(setPickupPointId(pickupPoints[0].id));
     }
   }, [pickupPoints, pickupPointId, fulfillmentMode, dispatch]);
+
+  // Pre-order rules changed under an already chosen delivery (total dropped or own dishes): fall back to pickup.
+  useEffect(() => {
+    if (!deliveryBlockReason || fulfillmentMode !== "delivery") return;
+    dispatch(setFulfillmentMode("pickup"));
+  }, [deliveryBlockReason, fulfillmentMode, dispatch]);
 
   const locationLabel =
     fulfillmentMode === "pickup" ? "Самовывоз" : "Доставка";
@@ -534,6 +553,27 @@ export const CartDrawer = ({
                   </div>
                 )}
 
+                {isPreorderCart ? (
+                  <section
+                    className="flex flex-col gap-[0.55rem]"
+                    aria-label="Подача блюд"
+                  >
+                    <p className={logisticsLabel}>Подача блюд</p>
+                    {PREORDER_SERVING_OPTIONS.map((option) => (
+                      <button
+                        key={option.value}
+                        type="button"
+                        className={optionClass(servingMode === option.value)}
+                        aria-pressed={servingMode === option.value}
+                        onClick={() => dispatch(setServingMode(option.value))}
+                      >
+                        <span className={optionTitle}>{option.label}</span>
+                        <span className={optionSub}>{option.hint}</span>
+                      </button>
+                    ))}
+                  </section>
+                ) : null}
+
                 <section
                   className="flex flex-col gap-[0.55rem]"
                   aria-label="Получение заказа"
@@ -597,18 +637,21 @@ export const CartDrawer = ({
 
                         <button
                           type="button"
-                          className={optionClass(fulfillmentMode === "delivery")}
+                          className={`${optionClass(fulfillmentMode === "delivery")} disabled:cursor-not-allowed disabled:opacity-50`}
+                          disabled={Boolean(deliveryBlockReason)}
                           onClick={() => {
                             dispatch(setFulfillmentMode("delivery"));
                           }}
                         >
                           <span className={optionTitle}>Доставка</span>
                           <span className={optionSub}>
-                            {deliveryReady && deliveryAddressLabel
-                              ? deliveryAddressLabel
-                              : deliveryReady
-                                ? "Адрес выбран"
-                                : "Введите улицу и дом"}
+                            {deliveryBlockReason
+                              ? deliveryBlockReason
+                              : deliveryReady && deliveryAddressLabel
+                                ? deliveryAddressLabel
+                                : deliveryReady
+                                  ? "Адрес выбран"
+                                  : "Введите улицу и дом"}
                           </span>
                         </button>
                         {fulfillmentMode === "delivery" ? (
@@ -776,6 +819,7 @@ export const CartDrawer = ({
                     ) : null}
                   </div>
 
+                  {isPreorderCart ? null : (
                   <div className="flex flex-col gap-[0.45rem]">
                     <button
                       type="button"
@@ -869,6 +913,7 @@ export const CartDrawer = ({
                       </div>
                     ) : null}
                   </div>
+                  )}
                 </section>
 
                 {!items.length ? (
@@ -1050,7 +1095,7 @@ export const CartDrawer = ({
                   </div>
                 </div>
 
-                {items.length && suggestedProducts.length ? (
+                {!isPreorderCart && items.length && suggestedProducts.length ? (
                   <section
                     className="border-t border-ink/8 pt-[0.35rem]"
                     aria-label="Рекомендуем"
@@ -1141,8 +1186,9 @@ export const CartDrawer = ({
                   !items.length ||
                   !totals.meetsMinimum ||
                   (fulfillmentMode === "pickup" && !selectedPoint) ||
-                  (fulfillmentMode === "delivery" && !deliveryReady) ||
-                  (timeMode === "scheduled" && !scheduledAt)
+                  (fulfillmentMode === "delivery" &&
+                    (!deliveryReady || Boolean(deliveryBlockReason))) ||
+                  (!isPreorderCart && timeMode === "scheduled" && !scheduledAt)
                 }
                 onClick={() => void onCheckout()}
               >

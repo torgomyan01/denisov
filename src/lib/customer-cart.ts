@@ -2,9 +2,13 @@ import type {
   FulfillmentMode,
   PickupTimeMode,
 } from "@/lib/cart-fulfillment";
+import type { PreorderServingMode } from "@/lib/preorder";
 import { buildCartLineKey } from "@/lib/menu-modifiers";
 import { prisma } from "@/lib/prisma";
 import type { CartLine, CartModifier, PersistedCart } from "@/store/cartSlice";
+
+const normalizeServingMode = (value: unknown): PreorderServingMode =>
+  value === "own_dishes" ? "own_dishes" : "cafe_packaging";
 
 export const emptyCustomerCart = (): PersistedCart => ({
   items: [],
@@ -17,6 +21,7 @@ export const emptyCustomerCart = (): PersistedCart => ({
   deliveryLng: null,
   timeMode: "asap",
   scheduledAt: null,
+  servingMode: "cafe_packaging",
 });
 
 /** After checkout: drop items, keep last pickup / delivery selection. */
@@ -70,6 +75,7 @@ const toPersisted = (row: {
   deliveryLng: number | null;
   timeMode: string;
   scheduledAt: Date | null;
+  servingMode?: string | null;
   items: Array<{
     productId: string;
     lineKey?: string | null;
@@ -80,6 +86,7 @@ const toPersisted = (row: {
     categoryName: string;
     qty: number;
     modifiersJson?: string | null;
+    isPreorder?: boolean;
   }>;
 }): PersistedCart => ({
   utensils: Math.max(0, Math.min(20, row.utensils)),
@@ -91,6 +98,7 @@ const toPersisted = (row: {
   deliveryLng: row.deliveryLng,
   timeMode: row.timeMode === "scheduled" ? "scheduled" : "asap",
   scheduledAt: row.scheduledAt ? row.scheduledAt.toISOString() : null,
+  servingMode: normalizeServingMode(row.servingMode),
   items: row.items.map((item): CartLine => {
     const modifiers = parseModifiersJson(item.modifiersJson);
     const lineKey =
@@ -106,6 +114,7 @@ const toPersisted = (row: {
       categoryName: item.categoryName,
       modifiers,
       qty: Math.max(1, Math.min(99, item.qty)),
+      ...(item.isPreorder ? { isPreorder: true } : {}),
     };
   }),
 });
@@ -171,6 +180,7 @@ export const saveCustomerCart = async (
     timeMode,
     scheduledAt:
       scheduledAt && !Number.isNaN(scheduledAt.getTime()) ? scheduledAt : null,
+    servingMode: normalizeServingMode(cart.servingMode),
   };
 
   const itemsData = cart.items
@@ -189,6 +199,7 @@ export const saveCustomerCart = async (
         categoryName: String(line.categoryName ?? "").slice(0, 255),
         qty: Math.max(1, Math.min(99, Math.round(line.qty))),
         modifiersJson: JSON.stringify(modifiers).slice(0, 2000),
+        isPreorder: line.isPreorder === true,
       };
     });
 
