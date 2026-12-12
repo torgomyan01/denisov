@@ -33,6 +33,7 @@ import {
   formatSlotLabel,
   getPreorderDeliveryBlockReason,
   isPreorderOpen,
+  parsePreorderSetItems,
   type PreorderServingMode,
 } from "@/lib/preorder";
 import { createDefaultDeliverySettings } from "@/lib/delivery-defaults";
@@ -240,24 +241,54 @@ export const placeOrderAction = async (
           .map((item) => [item.id, item] as const),
       ),
     );
+
+    // Preorder sets live in our DB (cuid), not in the iiko catalog — resolve them separately.
+    const unresolvedIds = [
+      ...new Set(
+        cart.items
+          .map((line) => line.id)
+          .filter((id) => id && !menuById.has(id)),
+      ),
+    ];
+    const preorderSetRows =
+      unresolvedIds.length > 0
+        ? await prisma.preorderSet.findMany({
+            where: { id: { in: unresolvedIds } },
+          })
+        : [];
+    const preorderSetById = new Map(
+      preorderSetRows.map((row) => [row.id, row] as const),
+    );
+
     for (const line of cart.items) {
       const menuItem = menuById.get(line.id);
-      if (!menuItem) {
+      if (menuItem) {
+        if (menuItem.inStock === false) {
+          return {
+            success: false,
+            error: `«${menuItem.name}» закончилось. Уберите из корзины.`,
+          };
+        }
+        if (menuItem.showInDelivery === false) {
+          return {
+            success: false,
+            error: `«${menuItem.name}» только в кафе и не оформляется в заказ.`,
+          };
+        }
+        continue;
+      }
+
+      const setRow = preorderSetById.get(line.id);
+      if (!setRow || !setRow.isActive) {
         return {
           success: false,
           error: `Блюдо «${line.name}» больше недоступно. Обновите корзину.`,
         };
       }
-      if (menuItem.inStock === false) {
+      if (!setRow.inStock) {
         return {
           success: false,
-          error: `«${menuItem.name}» закончилось. Уберите из корзины.`,
-        };
-      }
-      if (menuItem.showInDelivery === false) {
-        return {
-          success: false,
-          error: `«${menuItem.name}» только в кафе и не оформляется в заказ.`,
+          error: `«Сет «${setRow.name}»» разобрали. Уберите из корзины.`,
         };
       }
     }
@@ -315,23 +346,42 @@ export const placeOrderAction = async (
         name: mod.name || "",
         amount: Math.max(1, Math.min(99, mod.amount || 1)),
       }));
+      const setRow = preorderSetById.get(line.id);
+      const qty = Math.max(1, Math.min(99, line.qty));
+      // Authoritative price for curated sets (ignore client-side cart price).
+      const price = setRow
+        ? String(setRow.priceRub)
+        : String(line.price ?? "");
+      const name = setRow
+        ? `Сет «${setRow.name}»`.slice(0, 255)
+        : line.name.slice(0, 255);
+      const image = setRow
+        ? (setRow.image || String(line.image ?? "")).slice(0, 500)
+        : String(line.image ?? "").slice(0, 500);
       return {
         productId: line.id,
-        name: line.name.slice(0, 255),
-        price: String(line.price ?? "").slice(0, 64),
-        image: String(line.image ?? "").slice(0, 500),
+        name,
+        price: price.slice(0, 64),
+        image,
         categoryId: String(line.categoryId ?? "").slice(0, 64),
-        categoryName: String(line.categoryName ?? "").slice(0, 255),
-        qty: Math.max(1, Math.min(99, line.qty)),
-        lineTotalRub: rubFromPriceString(line.price, line.qty),
+        categoryName: setRow
+          ? "Готовые сеты"
+          : String(line.categoryName ?? "").slice(0, 255),
+        qty,
+        lineTotalRub: setRow
+          ? setRow.priceRub * qty
+          : rubFromPriceString(line.price, qty),
         modifiersJson: JSON.stringify(modifiers).slice(0, 2000),
         modifiers,
+        isPreorderSet: Boolean(setRow),
       };
     });
 
     const iikoEnabled = isIikoConfigured();
     if (iikoEnabled) {
       for (const line of itemsData) {
+        // Curated /sbudetsa sets are site-only (cuid) — they go to the site order + comment, not as iiko product lines.
+        if (line.isPreorderSet) continue;
         if (!isIikoProductId(line.productId)) {
           return {
             success: false,
@@ -340,6 +390,32 @@ export const placeOrderAction = async (
         }
       }
     }
+
+    const setCommentParts = itemsData
+      .filter((line) => line.isPreorderSet)
+      .map((line) => {
+        const setRow = preorderSetById.get(line.productId);
+        const composition = setRow
+          ? parsePreorderSetItems(setRow.itemsJson)
+              .map((row) => (row.weight ? `${row.name} (${row.weight})` : row.name))
+              .join(", ")
+          : "";
+        return composition
+          ? `${line.name} ×${line.qty}: ${composition}`
+          : `${line.name} ×${line.qty}`;
+      });
+    const orderCommentParts = [
+      cart.comment.trim(),
+      preorderMeta
+        ? `НГ предзаказ · ${preorderMeta.slotLabel}${
+            preorderMeta.servingMode === "own_dishes"
+              ? " · в вашей посуде"
+              : " · в упаковке кафе"
+          }`
+        : "",
+      ...setCommentParts,
+    ].filter(Boolean);
+    const orderComment = orderCommentParts.join(". ").slice(0, 500);
 
     const itemsSubtotal = itemsData.reduce(
       (sum, row) => sum + row.lineTotalRub,
@@ -401,7 +477,7 @@ export const placeOrderAction = async (
           totalRub,
           deliveryFeeRub,
           utensils: cart.utensils,
-          comment: cart.comment.slice(0, 500),
+          comment: orderComment,
           pickupPointId: cart.pickupPointId,
           pickupPointName,
           pickupPointAddress,
@@ -431,10 +507,13 @@ export const placeOrderAction = async (
           paidAt: null,
           statusUpdatedAt: now,
           items: {
-            create: itemsData.map(({ modifiers, ...row }) => {
-              void modifiers;
-              return row;
-            }),
+            create: itemsData.map(
+              ({ modifiers, isPreorderSet, ...row }) => {
+                void modifiers;
+                void isPreorderSet;
+                return row;
+              },
+            ),
           },
           statusLogs: {
             create: {
@@ -504,9 +583,30 @@ export const placeOrderAction = async (
     }
 
     // Все заказы (в т.ч. Sber pending) сразу уходят в iiko — кухня видит их до оплаты.
+    // Preorder sets have no iiko product UUID: send only catalog lines; set composition is in the order comment.
     let orderWithIiko = order;
+    const iikoItems = itemsData.filter(
+      (line) => !line.isPreorderSet && isIikoProductId(line.productId),
+    );
+    const hasOnlyPreorderSets =
+      itemsData.length > 0 && iikoItems.length === 0;
 
-    if (iikoEnabled) {
+    if (iikoEnabled && hasOnlyPreorderSets) {
+      orderWithIiko = await prisma.order.update({
+        where: { id: order.id },
+        data: {
+          iikoCreationStatus: "skipped",
+          iikoSyncError: "",
+          statusLogs: {
+            create: {
+              status: order.status,
+              note: "НГ сеты — только на сайте (состав в комментарии заказа)",
+            },
+          },
+        },
+        include: orderInclude,
+      });
+    } else if (iikoEnabled) {
       const defaultModifiersByProduct =
         await loadIikoDefaultModifiersByProductId();
       const iikoResult = await createIikoDeliveryOrderReliable({
@@ -531,7 +631,7 @@ export const placeOrderAction = async (
         deliveryCourierComment: order.deliveryCourierComment,
         deliveryLat: order.deliveryLat,
         deliveryLng: order.deliveryLng,
-        items: itemsData.map((line) => {
+        items: iikoItems.map((line) => {
           const fromCart: IikoCreateModifier[] = (line.modifiers || []).map(
             (mod) => ({
               productId: mod.productId,
@@ -570,7 +670,11 @@ export const placeOrderAction = async (
               statusLogs: {
                 create: {
                   status: order.status,
-                  note: `Отправлено в iiko (${iikoResult.creationStatus}, попыток: ${iikoResult.attempts})`,
+                  note: `Отправлено в iiko (${iikoResult.creationStatus}, попыток: ${iikoResult.attempts})${
+                    itemsData.some((l) => l.isPreorderSet)
+                      ? "; сеты — в комментарии"
+                      : ""
+                  }`,
                 },
               },
             }
