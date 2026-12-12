@@ -57,6 +57,32 @@ const toRow = (row: {
   updatedAt: row.updatedAt.toISOString(),
 });
 
+const actionError = (error: unknown, fallback: string): string => {
+  if (error instanceof Error && error.message === "Unauthorized") {
+    return "Требуется авторизация";
+  }
+  if (
+    error instanceof Error &&
+    (/staffTelegramRecipient/i.test(error.message) ||
+      /Cannot read properties of undefined/i.test(error.message))
+  ) {
+    return "Prisma client устарел — перезапустите npm run dev";
+  }
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code?: string }).code === "P2002"
+  ) {
+    return "Этот chat id уже добавлен";
+  }
+  if (error instanceof Error && error.message.trim()) {
+    console.error("[staff-telegram]", error.message);
+    return error.message.slice(0, 180);
+  }
+  return fallback;
+};
+
 export const listStaffTelegramRecipientsAction = async (): Promise<
   ActionResult<StaffTelegramRecipientRow[]>
 > => {
@@ -66,8 +92,8 @@ export const listStaffTelegramRecipientsAction = async (): Promise<
       orderBy: [{ isActive: "desc" }, { name: "asc" }],
     });
     return { success: true, data: rows.map(toRow) };
-  } catch {
-    return { success: false, error: "Нет доступа" };
+  } catch (error) {
+    return { success: false, error: actionError(error, "Нет доступа") };
   }
 };
 
@@ -102,8 +128,8 @@ export const createStaffTelegramRecipientAction = async (
     });
     revalidatePath("/admin");
     return { success: true, data: toRow(row) };
-  } catch {
-    return { success: false, error: "Не удалось добавить" };
+  } catch (error) {
+    return { success: false, error: actionError(error, "Не удалось добавить") };
   }
 };
 
@@ -143,8 +169,8 @@ export const updateStaffTelegramRecipientAction = async (
     });
     revalidatePath("/admin");
     return { success: true, data: toRow(row) };
-  } catch {
-    return { success: false, error: "Не удалось сохранить" };
+  } catch (error) {
+    return { success: false, error: actionError(error, "Не удалось сохранить") };
   }
 };
 
@@ -159,8 +185,8 @@ export const deleteStaffTelegramRecipientAction = async (
     await prisma.staffTelegramRecipient.delete({ where: { id } });
     revalidatePath("/admin");
     return { success: true, data: { ok: true } };
-  } catch {
-    return { success: false, error: "Не удалось удалить" };
+  } catch (error) {
+    return { success: false, error: actionError(error, "Не удалось удалить") };
   }
 };
 
@@ -198,7 +224,7 @@ export const testStaffTelegramRecipientAction = async (
       };
     }
     return { success: true, data: { ok: true } };
-  } catch {
-    return { success: false, error: "Ошибка теста" };
+  } catch (error) {
+    return { success: false, error: actionError(error, "Ошибка теста") };
   }
 };
