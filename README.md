@@ -213,7 +213,21 @@ npx prisma db push
 | `MenuCategory` / `MenuItem` | Меню |
 | `PickupPoint` | Точки самовывоза (кафе) |
 | `PushSubscription` | Web Push подписки клиентов |
+| `StaffTelegramRecipient` | Chat id сотрудников для алертов о новых заказах |
 | `AdminSession` | Сессии админа |
+
+## Telegram (алерты о новых заказах)
+
+С RU-сервера прямой `api.telegram.org` часто недоступен. Исходящие вызовы идут через Cloudflare Worker-прокси:
+
+`TELEGRAM_API_BASE=https://tg-proxy-denisov.and-torgomyan01.workers.dev`
+
+1. В `.env`: `TELEGRAM_API_BASE` + `TG_BOT_TOKEN` (токен от BotFather).
+2. `npx prisma db push` и перезапуск.
+3. Админка → **Telegram** — добавить сотрудников (имя, должность, chat id).
+4. Chat id: написать боту `/start`, затем узнать id через [@userinfobot](https://t.me/userinfobot) / [@getidsbot](https://t.me/getidsbot).
+
+При новом заказе активным получателям уходит сообщение с составом и ссылкой в админку. Привязку гостя к боту и статусные уведомления клиентам в этой версии не делаем.
 
 `prisma/seed-data/site.json` используется **только** для первичного seed (`npm run db:seed`).
 

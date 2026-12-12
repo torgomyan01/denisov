@@ -53,6 +53,7 @@ import { sberRefundOrReverseOrder, sberRegisterOrder } from "@/lib/sber/client";
 import { isSberConfigured } from "@/lib/sber/config";
 import { markSberOrderRefunded } from "@/lib/sber/fulfill-paid-order";
 import { getSite } from "@/lib/site";
+import { notifyAdminsNewOrder } from "@/lib/telegram";
 import { notifyCustomerOrderStatus } from "@/lib/web-push";
 import type { ActionResult } from "@/types/site";
 
@@ -76,6 +77,20 @@ const scheduleCustomerOrderStatusNotify = async (input: {
     });
   } catch {
     void notifyCustomerOrderStatus(input);
+  }
+};
+
+/** Staff Telegram new-order alert via Cloudflare Bot API proxy. */
+const scheduleAdminsNewOrderNotify = async (
+  order: OrderPublic,
+): Promise<void> => {
+  try {
+    const { after } = await import("next/server");
+    after(() => {
+      void notifyAdminsNewOrder(order);
+    });
+  } catch {
+    void notifyAdminsNewOrder(order);
   }
 };
 
@@ -716,6 +731,7 @@ export const placeOrderAction = async (
     );
 
     const orderPublic = toOrderPublic(orderWithIiko);
+    await scheduleAdminsNewOrderNotify(orderPublic);
 
     revalidatePath("/");
     revalidatePath("/admin");
