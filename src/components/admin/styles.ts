@@ -1,4 +1,4 @@
-import type { OrderStatus } from "@/lib/orders";
+import type { OrderStatus, PaymentStatus } from "@/lib/orders";
 
 /** Joins truthy class fragments. */
 export const cx = (
@@ -194,3 +194,44 @@ const ORDER_BADGE_TONE: Record<OrderStatus, string> = {
 
 export const orderBadgeClass = (status: OrderStatus): string =>
   cx(ORDER_BADGE_BASE, ORDER_BADGE_TONE[status]);
+
+const PAYMENT_BADGE_TONE: Record<PaymentStatus, string> = {
+  pending: "bg-[#c9a227]/18 text-[#7a6410]",
+  paid: "bg-[#6b8f71]/18 text-[#3f6a46]",
+  failed: "bg-danger/14 text-[#8a2f22]",
+  refunded: "bg-ink/8 text-ink/70",
+};
+
+export const paymentBadgeClass = (status: PaymentStatus): string =>
+  cx(ORDER_BADGE_BASE, PAYMENT_BADGE_TONE[status]);
+
+export const iikoBadgeClass = (
+  tone: "ok" | "wait" | "error" | "skip" | "none",
+): string =>
+  cx(
+    ORDER_BADGE_BASE,
+    tone === "ok" && "bg-[#6b8f71]/18 text-[#3f6a46]",
+    tone === "wait" && "bg-[#c9a227]/18 text-[#7a6410]",
+    tone === "error" && "bg-danger/14 text-[#8a2f22]",
+    tone === "skip" && "bg-ink/8 text-ink/55",
+    tone === "none" && "bg-ink/6 text-ink/40",
+  );
+
+export const opsChipClass = (active: boolean, danger = false): string =>
+  cx(
+    "inline-flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-2 text-[11px] font-semibold uppercase tracking-[0.12em] transition duration-200",
+    active && !danger && "border-ink bg-ink text-paper",
+    active && danger && "border-[#8a2f22] bg-[#8a2f22] text-paper",
+    !active &&
+      !danger &&
+      "border-ink/12 bg-white/70 text-ink/65 hover:border-clay/40 hover:text-clay",
+    !active &&
+      danger &&
+      "border-danger/25 bg-danger/8 text-[#8a2f22] hover:border-danger/45",
+  );
+
+export const opsChipCountClass = (active: boolean): string =>
+  cx(
+    "inline-flex min-w-[1.35rem] items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-bold tracking-normal tabular-nums",
+    active ? "bg-paper/20 text-paper" : "bg-ink/8 text-ink/55",
+  );

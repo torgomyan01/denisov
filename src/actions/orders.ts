@@ -932,13 +932,14 @@ export const retryIikoOrderSyncAction = async (
       return { success: true, data: toOrderPublic(existing) };
     }
 
-    for (const line of existing.items) {
-      if (!isIikoProductId(line.productId)) {
-        return {
-          success: false,
-          error: `«${line.name}» без корректного iiko productId`,
-        };
-      }
+    const iikoLines = existing.items.filter((line) =>
+      isIikoProductId(line.productId),
+    );
+    if (!iikoLines.length) {
+      return {
+        success: false,
+        error: "НГ сеты — только на сайте (состав в комментарии заказа)",
+      };
     }
 
     const defaultModifiersByProduct =
@@ -1003,7 +1004,7 @@ export const retryIikoOrderSyncAction = async (
       deliveryCourierComment: existing.deliveryCourierComment,
       deliveryLat: existing.deliveryLat,
       deliveryLng: existing.deliveryLng,
-      items: existing.items.map((line) => {
+      items: iikoLines.map((line) => {
         const stored = parseStoredModifiers(
           "modifiersJson" in line
             ? String((line as { modifiersJson?: string }).modifiersJson ?? "")

@@ -1,5 +1,6 @@
 import {
   createIikoDeliveryOrderReliable,
+  isIikoProductId,
   syncIikoOnlinePaymentComment,
   syncIikoPaidOnline,
   type IikoCreateModifier,
@@ -129,109 +130,119 @@ export const fulfillSberPaidOrder = async (
             },
         include: orderInclude,
       });
-    } else if (order.iikoCreationStatus !== "Success") {
-      const defaultModifiersByProduct =
-        await loadIikoDefaultModifiersByProductId();
-      const iikoResult = await createIikoDeliveryOrderReliable({
-        orderNumber: order.number,
-        customerName: order.customerName,
-        customerPhone: order.customerPhone,
-        customerEmail: order.customerEmail,
-        fulfillmentMode: order.fulfillmentMode,
-        comment: order.comment,
-        utensils: order.utensils,
-        totalRub: order.totalRub,
-        deliveryFeeRub: order.deliveryFeeRub,
-        paymentStatus: "paid",
-        paymentMethod: order.paymentMethod || "sber",
-        timeMode: order.timeMode,
-        scheduledAt: order.scheduledAt,
-        deliveryAddress: order.deliveryAddress,
-        deliveryApartment: order.deliveryApartment,
-        deliveryEntrance: order.deliveryEntrance,
-        deliveryFloor: order.deliveryFloor,
-        deliveryIntercom: order.deliveryIntercom,
-        deliveryCourierComment: order.deliveryCourierComment,
-        deliveryLat: order.deliveryLat,
-        deliveryLng: order.deliveryLng,
-        items: order.items.map((line) => {
-          let modifiers: IikoCreateModifier[] = [];
-          try {
-            const parsed = JSON.parse(line.modifiersJson || "[]") as unknown;
-            if (Array.isArray(parsed)) {
-              const collected: IikoCreateModifier[] = [];
-              for (const raw of parsed) {
-                if (!raw || typeof raw !== "object") continue;
-                const row = raw as Record<string, unknown>;
-                const productId = String(row.productId || "");
-                const productGroupId = String(
-                  row.groupId || row.productGroupId || "",
-                );
-                if (!productId) continue;
-                collected.push({
-                  productId,
-                  productGroupId,
-                  amount: Math.max(1, Number(row.amount) || 1),
-                  name: String(row.name || ""),
-                });
+    } else if (
+      order.iikoCreationStatus !== "Success" &&
+      order.iikoCreationStatus !== "skipped"
+    ) {
+      const catalogLines = order.items.filter((line) =>
+        isIikoProductId(line.productId),
+      );
+      // Preorder sets-only orders stay site-only (composition already in comment).
+      if (catalogLines.length) {
+        const defaultModifiersByProduct =
+          await loadIikoDefaultModifiersByProductId();
+        const iikoResult = await createIikoDeliveryOrderReliable({
+          orderNumber: order.number,
+          customerName: order.customerName,
+          customerPhone: order.customerPhone,
+          customerEmail: order.customerEmail,
+          fulfillmentMode: order.fulfillmentMode,
+          comment: order.comment,
+          utensils: order.utensils,
+          totalRub: order.totalRub,
+          deliveryFeeRub: order.deliveryFeeRub,
+          paymentStatus: "paid",
+          paymentMethod: order.paymentMethod || "sber",
+          timeMode: order.timeMode,
+          scheduledAt: order.scheduledAt,
+          deliveryAddress: order.deliveryAddress,
+          deliveryApartment: order.deliveryApartment,
+          deliveryEntrance: order.deliveryEntrance,
+          deliveryFloor: order.deliveryFloor,
+          deliveryIntercom: order.deliveryIntercom,
+          deliveryCourierComment: order.deliveryCourierComment,
+          deliveryLat: order.deliveryLat,
+          deliveryLng: order.deliveryLng,
+          items: catalogLines.map((line) => {
+            let modifiers: IikoCreateModifier[] = [];
+            try {
+              const parsed = JSON.parse(line.modifiersJson || "[]") as unknown;
+              if (Array.isArray(parsed)) {
+                const collected: IikoCreateModifier[] = [];
+                for (const raw of parsed) {
+                  if (!raw || typeof raw !== "object") continue;
+                  const row = raw as Record<string, unknown>;
+                  const productId = String(row.productId || "");
+                  const productGroupId = String(
+                    row.groupId || row.productGroupId || "",
+                  );
+                  if (!productId) continue;
+                  collected.push({
+                    productId,
+                    productGroupId,
+                    amount: Math.max(1, Number(row.amount) || 1),
+                    name: String(row.name || ""),
+                  });
+                }
+                modifiers = collected;
               }
-              modifiers = collected;
+            } catch {
+              modifiers = [];
             }
-          } catch {
-            modifiers = [];
-          }
-          if (!modifiers.length) {
-            const defaults = defaultModifiersByProduct.get(line.productId) || [];
-            modifiers = defaults.map((mod) => ({
-              productId: mod.productId,
-              productGroupId: mod.productGroupId,
-              amount: mod.amount,
-              name: mod.name,
-            }));
-          }
-          return {
-            productId: line.productId,
-            name: line.name,
-            iikoProductId: line.productId,
-            price: line.price,
-            qty: line.qty,
-            ...(modifiers.length ? { modifiers } : {}),
-          };
-        }),
-      });
+            if (!modifiers.length) {
+              const defaults =
+                defaultModifiersByProduct.get(line.productId) || [];
+              modifiers = defaults.map((mod) => ({
+                productId: mod.productId,
+                productGroupId: mod.productGroupId,
+                amount: mod.amount,
+                name: mod.name,
+              }));
+            }
+            return {
+              productId: line.productId,
+              name: line.name,
+              iikoProductId: line.productId,
+              price: line.price,
+              qty: line.qty,
+              ...(modifiers.length ? { modifiers } : {}),
+            };
+          }),
+        });
 
-      order = await prisma.order.update({
-        where: { id: order.id },
-        data: iikoResult.ok
-          ? {
-              iikoOrderId: iikoResult.iikoOrderId,
-              iikoCorrelationId: iikoResult.correlationId || null,
-              iikoCreationStatus: iikoResult.creationStatus,
-              iikoSyncError: "",
-              statusLogs: {
-                create: {
-                  status: order.status,
-                  note: `iiko (досылка после оплаты): ${iikoResult.creationStatus}, попыток: ${iikoResult.attempts}`,
+        order = await prisma.order.update({
+          where: { id: order.id },
+          data: iikoResult.ok
+            ? {
+                iikoOrderId: iikoResult.iikoOrderId,
+                iikoCorrelationId: iikoResult.correlationId || null,
+                iikoCreationStatus: iikoResult.creationStatus,
+                iikoSyncError: "",
+                statusLogs: {
+                  create: {
+                    status: order.status,
+                    note: `iiko (досылка после оплаты): ${iikoResult.creationStatus}, попыток: ${iikoResult.attempts}`,
+                  },
+                },
+              }
+            : {
+                iikoOrderId: iikoResult.iikoOrderId || null,
+                iikoCorrelationId: iikoResult.correlationId || null,
+                iikoCreationStatus: iikoResult.creationStatus || "Error",
+                iikoSyncError: iikoResult.error.slice(0, 500),
+                statusLogs: {
+                  create: {
+                    status: order.status,
+                    note: `iiko (досылка после оплаты): ${iikoResult.error} (попыток: ${iikoResult.attempts})`.slice(
+                      0,
+                      255,
+                    ),
+                  },
                 },
               },
-            }
-          : {
-              iikoOrderId: iikoResult.iikoOrderId || null,
-              iikoCorrelationId: iikoResult.correlationId || null,
-              iikoCreationStatus: iikoResult.creationStatus || "Error",
-              iikoSyncError: iikoResult.error.slice(0, 500),
-              statusLogs: {
-                create: {
-                  status: order.status,
-                  note: `iiko (досылка после оплаты): ${iikoResult.error} (попыток: ${iikoResult.attempts})`.slice(
-                    0,
-                    255,
-                  ),
-                },
-              },
-            },
-        include: orderInclude,
-      });
+          include: orderInclude,
+        });
+      }
     }
   }
 

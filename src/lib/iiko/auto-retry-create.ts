@@ -82,10 +82,11 @@ const buildInputFromOrder = async (
     }>;
   },
 ): Promise<IikoCreateOrderInput | { error: string }> => {
-  for (const line of order.items) {
-    if (!isIikoProductId(line.productId)) {
-      return { error: `«${line.name}» без корректного iiko productId` };
-    }
+  const catalogLines = order.items.filter((line) =>
+    isIikoProductId(line.productId),
+  );
+  if (!catalogLines.length) {
+    return { error: "Нет позиций с iiko UUID (только НГ-сеты на сайте)" };
   }
 
   const defaultModifiersByProduct = await loadIikoDefaultModifiersByProductId();
@@ -112,7 +113,7 @@ const buildInputFromOrder = async (
     deliveryCourierComment: order.deliveryCourierComment,
     deliveryLat: order.deliveryLat,
     deliveryLng: order.deliveryLng,
-    items: order.items.map((line) => {
+    items: catalogLines.map((line) => {
       const stored = parseStoredModifiers(line.modifiersJson);
       const defaults = defaultModifiersByProduct.get(line.productId) || [];
       const fallback: IikoCreateModifier[] = defaults.map((mod) => ({

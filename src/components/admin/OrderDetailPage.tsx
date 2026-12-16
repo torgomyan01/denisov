@@ -3,7 +3,9 @@
 import {
   btnDark,
   btnLine,
+  iikoBadgeClass,
   orderBadgeClass,
+  paymentBadgeClass,
   toastClass,
 } from "@/components/admin/styles";
 import { ArrowLeft, MapPin, Phone, Utensils } from "lucide-react";
@@ -17,6 +19,7 @@ import {
 import { OrderDeliveryMapModal } from "@/components/admin/OrderDeliveryMapModal";
 import { OrderPrintLabel } from "@/components/admin/OrderPrintLabel";
 import { ConfirmModal } from "@/components/admin/ui";
+import { iikoStatusLabel, isProblemOrder } from "@/lib/admin-orders-filters";
 import {
   ORDER_STATUS_HINTS,
   ORDER_STATUS_LABELS,
@@ -25,6 +28,18 @@ import {
   type OrderPublic,
 } from "@/lib/orders";
 import { formatPhoneDisplay } from "@/lib/phone";
+
+const detailIikoTone = (
+  order: OrderPublic,
+): "ok" | "wait" | "error" | "skip" | "none" => {
+  if (order.iikoCreationStatus === "skipped") return "skip";
+  if (order.iikoCreationStatus === "Error" || order.iikoSyncError?.trim()) {
+    return "error";
+  }
+  if (order.iikoCreationStatus === "InProgress") return "wait";
+  if (order.iikoCreationStatus === "Success" && order.iikoOrderId) return "ok";
+  return "none";
+};
 
 const formatWhen = (iso: string): string => {
   try {
@@ -205,25 +220,47 @@ export const OrderDetailPanel = ({
         К списку заказов
       </button>
 
-      <header className="mb-[1.15rem] flex items-start justify-between gap-4">
-        <div>
-          <p className="m-0 text-[0.72rem] uppercase tracking-[0.12em] text-ink/55">
-            Заказ
-          </p>
-          <h2 className="mt-[0.2rem] font-serif text-[clamp(1.55rem,2.4vw,2.1rem)] leading-[1.05]">
-            {order.number}
-          </h2>
-          <p className="mt-[0.35rem] text-[0.9rem] text-ink/48">
-            {ORDER_STATUS_HINTS[order.status]}
-          </p>
-          <p className="mt-[0.35rem] text-[0.9rem] text-ink/48">
-            Создан {formatWhen(order.createdAt)} · обновлён{" "}
-            {formatWhen(order.statusUpdatedAt)}
-          </p>
+      <header className="mb-[1.15rem] rounded-3xl border border-ink/12 bg-white/78 px-[1.15rem] py-4 shadow-[0_10px_28px_rgba(33,30,25,0.04)] md:px-[1.45rem]">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p className="m-0 text-[0.72rem] uppercase tracking-[0.12em] text-ink/55">
+              Заказ
+            </p>
+            <div className="mt-[0.25rem] flex flex-wrap items-center gap-2">
+              <h2 className="m-0 font-serif text-[clamp(1.55rem,2.4vw,2.1rem)] leading-[1.05]">
+                {order.number}
+              </h2>
+              {order.isPreorder ? (
+                <span className="rounded-full bg-[#E0892F]/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#9A5312]">
+                  НГ предзаказ
+                </span>
+              ) : null}
+              {isProblemOrder(order) ? (
+                <span className="rounded-full bg-danger/12 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#8a2f22]">
+                  Проблема
+                </span>
+              ) : null}
+            </div>
+            <p className="mt-[0.4rem] text-[0.9rem] text-ink/48">
+              {ORDER_STATUS_HINTS[order.status]}
+            </p>
+            <p className="mt-[0.25rem] text-[0.88rem] text-ink/45">
+              Создан {formatWhen(order.createdAt)} · обновлён{" "}
+              {formatWhen(order.statusUpdatedAt)}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={orderBadgeClass(order.status)}>
+              {ORDER_STATUS_LABELS[order.status]}
+            </span>
+            <span className={paymentBadgeClass(order.paymentStatus)}>
+              {PAYMENT_STATUS_LABELS[order.paymentStatus]}
+            </span>
+            <span className={iikoBadgeClass(detailIikoTone(order))}>
+              {iikoStatusLabel(order)}
+            </span>
+          </div>
         </div>
-        <span className={orderBadgeClass(order.status)}>
-          {ORDER_STATUS_LABELS[order.status]}
-        </span>
       </header>
 
       <div className="mb-[0.85rem] grid grid-cols-3 gap-[0.85rem] max-[820px]:grid-cols-1">
