@@ -498,12 +498,13 @@ export const SbudetsaClient = ({
             <h1 className="font-serif text-5xl leading-[1.04] tracking-tight text-ink sm:text-6xl lg:text-[68px]">
               Всё сбудется
             </h1>
-            <p className="font-serif text-xl italic leading-snug text-ink/80 sm:text-2xl">
+            <p className="font-serif text-xl italic leading-snug text-ink/80 sm:text-2xl lg:text-[1.65rem]">
               Новогодний стол из кафе «Денисов».
-              <br />
-              Ваш стол. Наша забота.
             </p>
-            <p className="max-w-md text-sm leading-relaxed text-ink/70 sm:text-[15px]">
+            <p className="font-serif text-2xl leading-snug tracking-tight text-ink sm:text-[1.85rem] lg:text-[2rem]">
+              Ваш стол — наша забота
+            </p>
+            <p className="max-w-lg text-base leading-relaxed text-ink/75 sm:text-lg sm:leading-[1.55]">
               Привезите нам свои любимые салатницы и праздничные блюда, а мы
               наполним их новогодними угощениями. Вам останется только поставить
               всё на стол, зажечь свечи и собрать близких. И пусть всё сбудется.
@@ -530,7 +531,7 @@ export const SbudetsaClient = ({
               </a>
             </div>
 
-            <p className="pt-1 text-[10px] uppercase tracking-[0.24em] text-ink/50">
+            <p className="pt-2 text-sm font-semibold uppercase tracking-[0.14em] text-ink/70 sm:text-[0.95rem] sm:tracking-[0.16em]">
               Предзаказ до {acceptUntilLabel}. Выдача {settings.pickupDatesLabel}
             </p>
           </div>
