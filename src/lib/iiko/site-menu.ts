@@ -47,14 +47,31 @@ type OverrideRow = {
   guestsLabel: string;
   landingCategory: string;
   landingSortOrder: number;
+  landingPrice: string;
+  landingWeight: string;
   isPreorder: boolean;
 };
 
 const mergeItem = (
   catalogItem: IikoCatalog["categories"][number]["items"][number],
   override: OverrideRow | undefined,
-): MenuItem =>
-  createDefaultMenuItem({
+): MenuItem => {
+  const stopped = Boolean(catalogItem.inStopList);
+  const inStock = stopped ? false : override ? override.inStock : true;
+  const rawBalance =
+    typeof catalogItem.stockBalance === "number" &&
+    Number.isFinite(catalogItem.stockBalance)
+      ? catalogItem.stockBalance
+      : catalogItem.inStopList
+        ? 0
+        : null;
+  const stockQty = !inStock
+    ? 0
+    : rawBalance == null
+      ? null
+      : Math.max(0, Math.floor(rawBalance));
+
+  return createDefaultMenuItem({
     id: catalogItem.productId,
     name: override?.name.trim() || catalogItem.name,
     description: override?.description.trim() || catalogItem.description,
@@ -66,11 +83,8 @@ const mergeItem = (
     fat: override?.fat ?? catalogItem.fat,
     carbs: override?.carbs ?? catalogItem.carbs,
     showInDelivery: override ? override.showInDelivery : true,
-    inStock: catalogItem.inStopList
-      ? false
-      : override
-        ? override.inStock
-        : true,
+    inStock,
+    stockQty,
     showInUpsell: override ? override.showInUpsell : false,
     upsellSortOrder: override ? override.upsellSortOrder : 0,
     landings: override ? override.landings : "",
@@ -78,6 +92,8 @@ const mergeItem = (
     guestsLabel: override ? override.guestsLabel : "",
     landingCategory: override ? override.landingCategory : "",
     landingSortOrder: override ? override.landingSortOrder : 0,
+    landingPrice: override?.landingPrice?.trim() || "",
+    landingWeight: override?.landingWeight?.trim() || "",
     isPreorder: override ? override.isPreorder : false,
     iikoProductId: catalogItem.productId,
     modifierGroups: (catalogItem.modifierGroups || []).map((group) => ({
@@ -92,6 +108,7 @@ const mergeItem = (
       })),
     })),
   });
+};
 
 export const loadMergedIikoMenu = async (): Promise<IikoMenuLoadResult> => {
   const fetched = await getIikoCatalog();

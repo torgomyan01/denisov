@@ -275,10 +275,18 @@ export const placeOrderAction = async (
       preorderSetRows.map((row) => [row.id, row] as const),
     );
 
+    const qtyByProductId = new Map<string, number>();
+    for (const line of cart.items) {
+      qtyByProductId.set(
+        line.id,
+        (qtyByProductId.get(line.id) ?? 0) + Math.max(0, line.qty),
+      );
+    }
+
     for (const line of cart.items) {
       const menuItem = menuById.get(line.id);
       if (menuItem) {
-        if (menuItem.inStock === false) {
+        if (menuItem.inStock === false || menuItem.stockQty === 0) {
           return {
             success: false,
             error: `«${menuItem.name}» закончилось. Уберите из корзины.`,
@@ -288,6 +296,15 @@ export const placeOrderAction = async (
           return {
             success: false,
             error: `«${menuItem.name}» только в кафе и не оформляется в заказ.`,
+          };
+        }
+        if (
+          menuItem.stockQty != null &&
+          (qtyByProductId.get(line.id) ?? 0) > menuItem.stockQty
+        ) {
+          return {
+            success: false,
+            error: `«${menuItem.name}» — осталось ${menuItem.stockQty} шт. Уменьшите количество в корзине.`,
           };
         }
         continue;

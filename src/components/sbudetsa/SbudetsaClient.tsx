@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Minus, Plus, Gift, Flame, UtensilsCrossed } from "lucide-react";
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { SiteLegalLinks } from "@/components/site/SiteLegalLinks";
+import { canAddProductQty } from "@/lib/cart-stock";
 import {
   addToCart,
   clearCart,
@@ -32,6 +33,7 @@ export interface SbudetsaDishCard {
   category: "Салаты" | "Закуски" | "Горячее и выпечка";
   badge: string;
   inStock: boolean;
+  stockQty: number | null;
 }
 
 const DEFAULT_SBUDETSA_DISHES: SbudetsaDishCard[] = [
@@ -46,6 +48,7 @@ const DEFAULT_SBUDETSA_DISHES: SbudetsaDishCard[] = [
     category: "Салаты",
     badge: "САЛАТЫ",
     inStock: true,
+    stockQty: null,
   },
   {
     id: "ny-shuba",
@@ -58,6 +61,7 @@ const DEFAULT_SBUDETSA_DISHES: SbudetsaDishCard[] = [
     category: "Салаты",
     badge: "САЛАТЫ",
     inStock: true,
+    stockQty: null,
   },
   {
     id: "ny-vinegret",
@@ -70,6 +74,7 @@ const DEFAULT_SBUDETSA_DISHES: SbudetsaDishCard[] = [
     category: "Салаты",
     badge: "САЛАТЫ",
     inStock: true,
+    stockQty: null,
   },
   {
     id: "ny-forel",
@@ -82,6 +87,7 @@ const DEFAULT_SBUDETSA_DISHES: SbudetsaDishCard[] = [
     category: "Закуски",
     badge: "ЗАКУСКИ",
     inStock: true,
+    stockQty: null,
   },
   {
     id: "ny-pashtet",
@@ -94,6 +100,7 @@ const DEFAULT_SBUDETSA_DISHES: SbudetsaDishCard[] = [
     category: "Закуски",
     badge: "ЗАКУСКИ",
     inStock: true,
+    stockQty: null,
   },
   {
     id: "ny-kholodets",
@@ -106,6 +113,7 @@ const DEFAULT_SBUDETSA_DISHES: SbudetsaDishCard[] = [
     category: "Закуски",
     badge: "ЗАКУСКИ",
     inStock: true,
+    stockQty: null,
   },
   {
     id: "ny-bliny",
@@ -118,6 +126,7 @@ const DEFAULT_SBUDETSA_DISHES: SbudetsaDishCard[] = [
     category: "Закуски",
     badge: "ЗАКУСКИ",
     inStock: true,
+    stockQty: null,
   },
   {
     id: "ny-tsyplyonok",
@@ -130,6 +139,7 @@ const DEFAULT_SBUDETSA_DISHES: SbudetsaDishCard[] = [
     category: "Горячее и выпечка",
     badge: "ГОРЯЧЕЕ",
     inStock: true,
+    stockQty: null,
   },
   {
     id: "ny-pirozhki",
@@ -142,6 +152,7 @@ const DEFAULT_SBUDETSA_DISHES: SbudetsaDishCard[] = [
     category: "Горячее и выпечка",
     badge: "ВЫПЕЧКА",
     inStock: true,
+    stockQty: null,
   },
 ];
 
@@ -181,18 +192,21 @@ const mapMenuItemToDish = (item: MenuItem): SbudetsaDishCard => {
     category = "Горячее и выпечка";
     badge = catRaw.includes("выпеч") ? "ВЫПЕЧКА" : "ГОРЯЧЕЕ";
   }
-  const priceNum = Number(String(item.price).replace(/[^\d.]/g, "")) || 0;
+  const displayPrice = item.landingPrice?.trim() || item.price;
+  const displayWeight = item.landingWeight?.trim() || item.weight;
+  const priceNum = Number(String(displayPrice).replace(/[^\d.]/g, "")) || 0;
   return {
     id: item.id,
     name: item.name,
     description: item.description,
-    weight: item.weight,
+    weight: displayWeight,
     guestsLabel: item.guestsLabel,
     priceRub: Math.round(priceNum),
     image: item.image,
     category,
     badge,
     inStock: item.inStock,
+    stockQty: item.stockQty ?? null,
   };
 };
 
@@ -423,6 +437,7 @@ export const SbudetsaClient = ({
     priceRub: number;
     image: string;
     categoryName: string;
+    stockQty?: number | null;
   }) => {
     dispatch(
       addToCart({
@@ -435,6 +450,7 @@ export const SbudetsaClient = ({
         categoryName: payload.categoryName,
         modifiers: [],
         isPreorder: true,
+        stockQty: payload.stockQty ?? null,
       }),
     );
   };
@@ -445,6 +461,7 @@ export const SbudetsaClient = ({
     priceRub: number;
     image: string;
     categoryName: string;
+    stockQty?: number | null;
   }) => {
     if (!preorderOpen) return;
     if (hasRegularInCart) {
@@ -785,7 +802,7 @@ export const SbudetsaClient = ({
                               {dish.priceRub.toLocaleString("ru-RU")} ₽
                             </span>
 
-                            {!dish.inStock ? (
+                            {!dish.inStock || dish.stockQty === 0 ? (
                               <span className="text-[10px] uppercase tracking-wider text-ink/40">
                                 Закончилось
                               </span>
@@ -805,10 +822,23 @@ export const SbudetsaClient = ({
                                 </span>
                                 <button
                                   type="button"
+                                  disabled={
+                                    !canAddProductQty(
+                                      cartItems,
+                                      dish.id,
+                                      dish.stockQty,
+                                    )
+                                  }
                                   onClick={() =>
-                                    dispatch(incrementQty(inCart.lineKey))
+                                    dispatch(
+                                      incrementQty({
+                                        id: inCart.lineKey,
+                                        stockQty: dish.stockQty,
+                                      }),
+                                    )
                                   }
                                   aria-label="Увеличить"
+                                  className="disabled:opacity-40"
                                 >
                                   <Plus className="h-3 w-3" />
                                 </button>
@@ -816,7 +846,14 @@ export const SbudetsaClient = ({
                             ) : (
                               <button
                                 type="button"
-                                disabled={!preorderOpen}
+                                disabled={
+                                  !preorderOpen ||
+                                  !canAddProductQty(
+                                    cartItems,
+                                    dish.id,
+                                    dish.stockQty,
+                                  )
+                                }
                                 onClick={() =>
                                   handleAddPreorder({
                                     id: dish.id,
@@ -824,6 +861,7 @@ export const SbudetsaClient = ({
                                     priceRub: dish.priceRub,
                                     image: dish.image || heroImage,
                                     categoryName: dish.category,
+                                    stockQty: dish.stockQty,
                                   })
                                 }
                                 className="rounded-full border border-ink/20 px-4 py-1.5 text-[10px] uppercase tracking-[0.18em] text-ink transition hover:border-ink hover:bg-ink hover:text-paper disabled:opacity-40"

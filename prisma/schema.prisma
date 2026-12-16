@@ -197,6 +197,10 @@ model IikoMenuOverride {
   /// Optional grouping on landing page, e.g. "Салаты"
   landingCategory  String   @default("") @db.VarChar(100)
   landingSortOrder Int      @default(0)
+  /// Price on landings only (e.g. /sbudetsa portion). Empty → use `price` / iiko.
+  landingPrice     String   @default("") @db.VarChar(64)
+  /// Weight/portion label on landings only. Empty → use `weight` / iiko.
+  landingWeight    String   @default("") @db.VarChar(64)
   /// Pre-order item (cannot be mixed with regular menu items in cart)
   isPreorder       Boolean  @default(false)
   createdAt        DateTime @default(now())

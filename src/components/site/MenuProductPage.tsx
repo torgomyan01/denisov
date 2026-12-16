@@ -21,6 +21,10 @@ import {
   formatPrice,
 } from "@/lib/format";
 import {
+  canAddProductQty,
+  remainingStockRoom,
+} from "@/lib/cart-stock";
+import {
   buildCartLineKey,
   menuItemNeedsModifierChoice,
 } from "@/lib/menu-modifiers";
@@ -85,10 +89,15 @@ export const MenuProductPage = ({
     (site.delivery ?? createDefaultDeliverySettings()).ordersEnabled !== false;
   const available = isCategoryAvailableNow(category);
   const schedulePhase = getCategorySchedulePhase(category);
-  const soldOut = item.inStock === false;
+  const soldOut = item.inStock === false || item.stockQty === 0;
   const notDeliverable = item.showInDelivery === false;
+  const stockRoom = remainingStockRoom(cartItems, item.id, item.stockQty);
   const canOrder =
-    ordersEnabled && available && !soldOut && !notDeliverable;
+    ordersEnabled &&
+    available &&
+    !soldOut &&
+    !notDeliverable &&
+    stockRoom > 0;
 
   const related = useMemo(
     () =>
@@ -130,6 +139,11 @@ export const MenuProductPage = ({
         categoryId: row.categoryId,
         categoryName: row.categoryName || "",
         modifiers: mods,
+        stockQty:
+          "stockQty" in row &&
+          (typeof row.stockQty === "number" || row.stockQty === null)
+            ? row.stockQty
+            : undefined,
       };
     }
     const mods = modifiers;
@@ -142,6 +156,7 @@ export const MenuProductPage = ({
       categoryId: cat?.id ?? category.id,
       categoryName: cat?.name ?? category.name ?? "",
       modifiers: mods,
+      stockQty: row.stockQty,
     };
   };
 
@@ -151,10 +166,19 @@ export const MenuProductPage = ({
     modifiers: CartModifier[],
     qty: number,
   ) => {
+    const room = remainingStockRoom(cartItems, target.id, target.stockQty);
+    if (room <= 0) return;
     const product = toCartProduct(target, cat, modifiers);
+    const capped = Math.min(Math.max(1, qty), room);
     dispatch(addToCartQuiet(product));
-    if (qty > 1) {
-      dispatch(setQty({ id: product.lineKey, qty }));
+    if (capped > 1) {
+      dispatch(
+        setQty({
+          id: product.lineKey,
+          qty: capped,
+          stockQty: target.stockQty,
+        }),
+      );
     }
   };
 
@@ -165,12 +189,21 @@ export const MenuProductPage = ({
       setModifierOpen(true);
       return;
     }
+    const room = remainingStockRoom(cartItems, item.id, item.stockQty);
+    if (room <= 0) return;
+    const cappedAdd = Math.min(addQty, room);
     if (lineQty <= 0) {
-      commitAdd(item, category, [], addQty);
+      commitAdd(item, category, [], cappedAdd);
     } else if (!menuItemNeedsModifierChoice(item)) {
-      dispatch(setQty({ id: item.id, qty: lineQty + addQty }));
+      dispatch(
+        setQty({
+          id: item.id,
+          qty: lineQty + cappedAdd,
+          stockQty: item.stockQty,
+        }),
+      );
     } else {
-      commitAdd(item, category, [], addQty);
+      commitAdd(item, category, [], cappedAdd);
     }
     setAddQty(1);
   };
@@ -183,7 +216,9 @@ export const MenuProductPage = ({
         ? "Это блюдо только в кафе — в заказ не добавляется"
         : !available
           ? categoryUnavailableMessage(category)
-          : null;
+          : stockRoom <= 0
+            ? "В корзине уже максимум по остатку"
+            : null;
 
   return (
     <div className="relative isolate min-h-screen overflow-x-clip font-sans text-ink antialiased [background:linear-gradient(180deg,rgba(239,231,216,.55)_0%,transparent_28%),linear-gradient(135deg,#FBF8F1_0%,#F4EDE1_48%,#FBF8F1_100%)]">
@@ -326,7 +361,11 @@ export const MenuProductPage = ({
                     type="button"
                     className="inline-flex size-10 cursor-pointer items-center justify-center rounded-full hover:bg-ink/5"
                     aria-label="Больше"
-                    onClick={() => setAddQty((q) => Math.min(99, q + 1))}
+                    onClick={() =>
+                      setAddQty((q) =>
+                        Math.min(Math.max(1, stockRoom), q + 1),
+                      )
+                    }
                   >
                     <Plus size={16} strokeWidth={2} />
                   </button>
@@ -373,14 +412,22 @@ export const MenuProductPage = ({
                     type="button"
                     className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full hover:bg-ink/5 disabled:opacity-40"
                     aria-label="Добавить"
-                    disabled={!canOrder}
+                    disabled={
+                      !canOrder ||
+                      !canAddProductQty(cartItems, item.id, item.stockQty)
+                    }
                     onClick={() => {
                       if (menuItemNeedsModifierChoice(item)) {
                         setPendingRelated(null);
                         setModifierOpen(true);
                         return;
                       }
-                      dispatch(incrementQty(item.id));
+                      dispatch(
+                        incrementQty({
+                          id: item.id,
+                          stockQty: item.stockQty,
+                        }),
+                      );
                     }}
                   >
                     <Plus size={14} strokeWidth={2} />
@@ -479,7 +526,12 @@ export const MenuProductPage = ({
                                 setModifierOpen(true);
                                 return;
                               }
-                              dispatch(incrementQty(product.id));
+                              dispatch(
+                                incrementQty({
+                                  id: product.id,
+                                  stockQty: relatedItem?.stockQty ?? null,
+                                }),
+                              );
                             }}
                           >
                             <Plus size={14} strokeWidth={2} />

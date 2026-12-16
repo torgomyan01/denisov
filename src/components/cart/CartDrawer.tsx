@@ -66,6 +66,10 @@ import {
 import type { PickupPointPublic } from "@/lib/pickup-points";
 import { METRIKA_GOALS, reachMetrikaGoal } from "@/lib/yandex-metrika";
 import type { DeliverySettings } from "@/types/site";
+import {
+  canAddProductQty,
+  stockQtyByProductId,
+} from "@/lib/cart-stock";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import {
   addToCart,
@@ -90,6 +94,7 @@ import {
   setScheduledAt,
   setServingMode,
   setTimeMode,
+  syncCartStock,
   toggleComment,
   removeFromCart,
   type CartModifier,
@@ -145,6 +150,20 @@ export const CartDrawer = ({
     () => items.some((line) => Boolean(line.isPreorder)),
     [items],
   );
+  const menuStockById = useMemo(
+    () => stockQtyByProductId(menu.categories || []),
+    // categories reference from RSC props is stable per navigation
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [menu],
+  );
+
+  useEffect(() => {
+    if (!menuStockById.size) return;
+    const payload: Record<string, number | null> = Object.fromEntries(
+      menuStockById.entries(),
+    );
+    dispatch(syncCartStock(payload));
+  }, [dispatch, menu]);
   const deliveryBlockReason = isPreorderCart
     ? getPreorderDeliveryBlockReason(subtotal, servingMode)
     : null;
@@ -194,6 +213,15 @@ export const CartDrawer = ({
 
   const addSuggested = (product: CartProduct) => {
     const menuItem = findMenuItem(product.id);
+    if (menuItem && (menuItem.inStock === false || menuItem.stockQty === 0)) {
+      return;
+    }
+    if (
+      menuItem &&
+      !canAddProductQty(items, product.id, menuItem.stockQty)
+    ) {
+      return;
+    }
     if (menuItem && menuItemNeedsModifierChoice(menuItem)) {
       setModifierItem(menuItem);
       return;
@@ -203,6 +231,7 @@ export const CartDrawer = ({
         ...product,
         lineKey: product.lineKey || product.id,
         modifiers: product.modifiers || [],
+        stockQty: menuItem?.stockQty ?? product.stockQty ?? null,
       }),
     );
   };
@@ -993,9 +1022,23 @@ export const CartDrawer = ({
                                 type="button"
                                 className={qtyButton}
                                 aria-label="Больше"
+                                disabled={
+                                  !canAddProductQty(
+                                    items,
+                                    line.id,
+                                    menuStockById.has(line.id)
+                                      ? menuStockById.get(line.id)
+                                      : line.stockQty,
+                                  )
+                                }
                                 onClick={() =>
                                   dispatch(
-                                    incrementQty(line.lineKey || line.id),
+                                    incrementQty({
+                                      id: line.lineKey || line.id,
+                                      stockQty: menuStockById.has(line.id)
+                                        ? menuStockById.get(line.id)
+                                        : line.stockQty,
+                                    }),
                                   )
                                 }
                               >
@@ -1254,6 +1297,7 @@ export const CartDrawer = ({
                 categoryId: category?.id || "",
                 categoryName: category?.name || "",
                 modifiers,
+                stockQty: modifierItem.stockQty,
               }),
             );
             setModifierItem(null);
@@ -1293,7 +1337,7 @@ const slotsEmpty = "px-1 py-[0.35rem] text-[0.85rem] leading-[1.4] text-ink/50";
 const qtyBox = (bg: string): string =>
   `inline-flex items-center gap-[0.35rem] rounded-full border border-ink/10 p-[0.15rem] ${bg}`;
 const qtyButton =
-  "size-7 cursor-pointer rounded-full border-0 bg-transparent text-base text-ink hover:bg-clay/12";
+  "size-7 cursor-pointer rounded-full border-0 bg-transparent text-base text-ink hover:bg-clay/12 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent";
 const qtyValue = "min-w-5 text-center text-[0.9rem] font-semibold";
 
 const extraRow =

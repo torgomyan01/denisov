@@ -34,6 +34,7 @@ const mapMenuItem = (item: {
   carbs?: number | null;
   showInDelivery?: boolean | null;
   inStock?: boolean | null;
+  stockQty?: number | null;
   showInUpsell?: boolean | null;
   upsellSortOrder?: number | null;
   landings?: string | null;
@@ -41,6 +42,8 @@ const mapMenuItem = (item: {
   guestsLabel?: string | null;
   landingCategory?: string | null;
   landingSortOrder?: number | null;
+  landingPrice?: string | null;
+  landingWeight?: string | null;
   isPreorder?: boolean | null;
   iikoProductId?: string | null;
   modifierGroups?: MenuItem["modifierGroups"] | null;
@@ -58,6 +61,12 @@ const mapMenuItem = (item: {
     carbs: parseOptionalFloat(item.carbs),
     showInDelivery: item.showInDelivery !== false,
     inStock: item.inStock !== false,
+    stockQty:
+      typeof item.stockQty === "number" && Number.isFinite(item.stockQty)
+        ? Math.max(0, Math.floor(item.stockQty))
+        : item.stockQty === null
+          ? null
+          : null,
     showInUpsell: Boolean(item.showInUpsell),
     upsellSortOrder: parseNonNegInt(item.upsellSortOrder, 0),
     landings: item.landings ?? "",
@@ -65,6 +74,8 @@ const mapMenuItem = (item: {
     guestsLabel: item.guestsLabel ?? "",
     landingCategory: item.landingCategory ?? "",
     landingSortOrder: parseNonNegInt(item.landingSortOrder, 0),
+    landingPrice: item.landingPrice ?? "",
+    landingWeight: item.landingWeight ?? "",
     isPreorder: Boolean(item.isPreorder),
     iikoProductId: (item.iikoProductId ?? "").trim(),
     modifierGroups: Array.isArray(item.modifierGroups)

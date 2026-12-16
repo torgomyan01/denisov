@@ -422,6 +422,12 @@ export interface SbudetsaCatalogItem {
   inStock: boolean;
 }
 
+const sbudetsaDisplayPrice = (item: MenuItem): string =>
+  item.landingPrice?.trim() || item.price;
+
+const sbudetsaDisplayWeight = (item: MenuItem): string =>
+  item.landingWeight?.trim() || item.weight;
+
 const mapCatalogItem = (
   item: MenuItem,
   categoryName: string,
@@ -429,8 +435,8 @@ const mapCatalogItem = (
   id: item.id,
   name: item.name,
   categoryName,
-  price: item.price,
-  weight: item.weight,
+  price: sbudetsaDisplayPrice(item),
+  weight: sbudetsaDisplayWeight(item),
   image: item.image,
   landings: item.landings,
   showInMenu: item.showInMenu,
@@ -514,8 +520,8 @@ export const saveSbudetsaDishAction = async (
         landings,
         landingCategory: d.landingCategory,
         guestsLabel: d.guestsLabel,
-        weight: d.weight,
-        price: d.price,
+        landingWeight: d.weight,
+        landingPrice: d.price,
         landingSortOrder: d.landingSortOrder,
         showInMenu: d.showInMenu,
         isPreorder: d.isPreorder,
@@ -524,8 +530,8 @@ export const saveSbudetsaDishAction = async (
         landings,
         landingCategory: d.landingCategory,
         guestsLabel: d.guestsLabel,
-        ...(d.weight ? { weight: d.weight } : {}),
-        ...(d.price ? { price: d.price } : {}),
+        landingWeight: d.weight,
+        landingPrice: d.price,
         landingSortOrder: d.landingSortOrder,
         showInMenu: d.showInMenu,
         isPreorder: d.isPreorder,

@@ -3,6 +3,11 @@ import type {
   FulfillmentMode,
   PickupTimeMode,
 } from "@/lib/cart-fulfillment";
+import {
+  CART_QTY_HARD_CAP,
+  cartProductQty,
+  effectiveStockMax,
+} from "@/lib/cart-stock";
 import type { PreorderServingMode } from "@/lib/preorder";
 import { buildCartLineKey } from "@/lib/menu-modifiers";
 
@@ -26,6 +31,11 @@ export type CartProduct = {
   categoryName: string;
   modifiers: CartModifier[];
   isPreorder?: boolean;
+  /**
+   * Max total qty for this product id (all lines), from iiko stop-list.
+   * `null` / omitted = unlimited up to hard cap.
+   */
+  stockQty?: number | null;
 };
 
 export type CartLine = CartProduct & {
@@ -136,6 +146,14 @@ const normalizeLine = (row: unknown): CartLine | null => {
   const modifiers = normalizeModifiers(r.modifiers);
   const lineKeyRaw = typeof r.lineKey === "string" ? r.lineKey.trim() : "";
   const lineKey = lineKeyRaw || buildCartLineKey(id, modifiers);
+  const stockRaw = r.stockQty;
+  const stockQty =
+    typeof stockRaw === "number" && Number.isFinite(stockRaw)
+      ? Math.max(0, Math.floor(stockRaw))
+      : stockRaw === null
+        ? null
+        : undefined;
+
   return {
     id,
     lineKey,
@@ -145,9 +163,31 @@ const normalizeLine = (row: unknown): CartLine | null => {
     categoryId: typeof r.categoryId === "string" ? r.categoryId : "",
     categoryName: typeof r.categoryName === "string" ? r.categoryName : "",
     modifiers,
-    qty: Math.max(1, Math.min(99, Math.round(qtyRaw))),
+    qty: Math.max(1, Math.min(CART_QTY_HARD_CAP, Math.round(qtyRaw))),
     ...(r.isPreorder === true ? { isPreorder: true } : {}),
+    ...(stockQty !== undefined ? { stockQty } : {}),
   };
+};
+
+const resolveStockMax = (
+  items: CartLine[],
+  productId: string,
+  hint?: number | null,
+): number => {
+  if (hint !== undefined) return effectiveStockMax(hint);
+  const fromLine = items.find((line) => line.id === productId)?.stockQty;
+  return effectiveStockMax(fromLine);
+};
+
+const stampStockQty = (
+  items: CartLine[],
+  productId: string,
+  stockQty: number | null | undefined,
+): void => {
+  if (stockQty === undefined) return;
+  for (const line of items) {
+    if (line.id === productId) line.stockQty = stockQty;
+  }
 };
 
 const normalizeMode = (value: unknown): FulfillmentMode =>
@@ -352,11 +392,22 @@ const cartSlice = createSlice({
           action.payload.lineKey ||
           buildCartLineKey(action.payload.id, action.payload.modifiers || []),
       };
+      stampStockQty(state.items, product.id, product.stockQty);
+      const max = resolveStockMax(state.items, product.id, product.stockQty);
+      if (cartProductQty(state.items, product.id) >= max) return;
+
       const existing = state.items.find((line) => line.lineKey === product.lineKey);
       if (existing) {
-        existing.qty = Math.min(99, existing.qty + 1);
+        existing.qty += 1;
+        if (product.stockQty !== undefined) existing.stockQty = product.stockQty;
       } else {
-        state.items.push({ ...product, qty: 1 });
+        state.items.push({
+          ...product,
+          qty: 1,
+          ...(product.stockQty !== undefined
+            ? { stockQty: product.stockQty }
+            : {}),
+        });
       }
       state.isOpen = true;
       persistCart(state);
@@ -370,38 +421,116 @@ const cartSlice = createSlice({
           action.payload.lineKey ||
           buildCartLineKey(action.payload.id, action.payload.modifiers || []),
       };
+      stampStockQty(state.items, product.id, product.stockQty);
+      const max = resolveStockMax(state.items, product.id, product.stockQty);
+      if (cartProductQty(state.items, product.id) >= max) return;
+
       const existing = state.items.find((line) => line.lineKey === product.lineKey);
       if (existing) {
-        existing.qty = Math.min(99, existing.qty + 1);
+        existing.qty += 1;
+        if (product.stockQty !== undefined) existing.stockQty = product.stockQty;
       } else {
-        state.items.push({ ...product, qty: 1 });
+        state.items.push({
+          ...product,
+          qty: 1,
+          ...(product.stockQty !== undefined
+            ? { stockQty: product.stockQty }
+            : {}),
+        });
       }
       persistCart(state);
     },
-    setQty(state, action: PayloadAction<{ id: string; qty: number }>) {
+    setQty(
+      state,
+      action: PayloadAction<{
+        id: string;
+        qty: number;
+        stockQty?: number | null;
+      }>,
+    ) {
       const key = action.payload.id;
       const line = state.items.find(
         (row) => row.lineKey === key || row.id === key,
       );
       if (!line) return;
+      if (action.payload.stockQty !== undefined) {
+        stampStockQty(state.items, line.id, action.payload.stockQty);
+      }
       const next = Math.round(action.payload.qty);
       if (next <= 0) {
         state.items = state.items.filter(
           (row) => row.lineKey !== line.lineKey,
         );
       } else {
-        line.qty = Math.min(99, next);
+        const others = cartProductQty(state.items, line.id) - line.qty;
+        const max = resolveStockMax(
+          state.items,
+          line.id,
+          action.payload.stockQty,
+        );
+        line.qty = Math.min(CART_QTY_HARD_CAP, Math.max(1, next), max - others);
       }
       persistCart(state);
     },
-    incrementQty(state, action: PayloadAction<string>) {
-      const key = action.payload;
+    incrementQty(
+      state,
+      action: PayloadAction<string | { id: string; stockQty?: number | null }>,
+    ) {
+      const key =
+        typeof action.payload === "string" ? action.payload : action.payload.id;
+      const stockHint =
+        typeof action.payload === "string"
+          ? undefined
+          : action.payload.stockQty;
       const line = state.items.find(
         (row) => row.lineKey === key || row.id === key,
       );
       if (!line) return;
-      line.qty = Math.min(99, line.qty + 1);
+      if (stockHint !== undefined) {
+        stampStockQty(state.items, line.id, stockHint);
+      }
+      const max = resolveStockMax(state.items, line.id, stockHint);
+      if (cartProductQty(state.items, line.id) >= max) return;
+      line.qty += 1;
       persistCart(state);
+    },
+    /** Refresh stock caps from live menu and clamp overflowing lines. */
+    syncCartStock(
+      state,
+      action: PayloadAction<Record<string, number | null>>,
+    ) {
+      const stockMap = action.payload;
+      let changed = false;
+      for (const line of state.items) {
+        if (!(line.id in stockMap)) continue;
+        const next = stockMap[line.id] ?? null;
+        if (line.stockQty !== next) {
+          line.stockQty = next;
+          changed = true;
+        }
+      }
+      const totals = new Map<string, number>();
+      for (const line of state.items) {
+        totals.set(line.id, (totals.get(line.id) ?? 0) + line.qty);
+      }
+      for (const [productId, total] of totals) {
+        if (!(productId in stockMap)) continue;
+        const max = effectiveStockMax(stockMap[productId]);
+        if (total <= max) continue;
+        let overflow = total - max;
+        for (let i = state.items.length - 1; i >= 0 && overflow > 0; i -= 1) {
+          const line = state.items[i];
+          if (line.id !== productId) continue;
+          const cut = Math.min(line.qty, overflow);
+          line.qty -= cut;
+          overflow -= cut;
+          changed = true;
+          if (line.qty <= 0) {
+            state.items.splice(i, 1);
+          }
+        }
+      }
+      if (changed) persistCart(state);
     },
     decrementQty(state, action: PayloadAction<string>) {
       const key = action.payload;
@@ -555,6 +684,7 @@ export const {
   addToCartQuiet,
   setQty,
   incrementQty,
+  syncCartStock,
   decrementQty,
   removeFromCart,
   clearCart,

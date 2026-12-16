@@ -235,8 +235,16 @@ const ensureMenu = (site: SiteData): SiteData => {
               carbs: item.carbs ?? null,
               showInDelivery: item.showInDelivery !== false,
               inStock: item.inStock !== false,
+              stockQty:
+                typeof item.stockQty === "number"
+                  ? item.stockQty
+                  : item.stockQty === null
+                    ? null
+                    : null,
               showInUpsell: Boolean(item.showInUpsell),
               upsellSortOrder: item.upsellSortOrder ?? 0,
+              landingPrice: item.landingPrice ?? "",
+              landingWeight: item.landingWeight ?? "",
               iikoProductId: item.iikoProductId ?? "",
               modifierGroups: Array.isArray(item.modifierGroups)
                 ? item.modifierGroups

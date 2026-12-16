@@ -24,7 +24,8 @@ const eligibleItems = (
       Boolean(it.image?.trim()) &&
       Boolean(it.name?.trim()) &&
       it.inStock !== false &&
-      it.showInDelivery !== false,
+      it.showInDelivery !== false &&
+      it.showInMenu !== false,
   );
 
 /**

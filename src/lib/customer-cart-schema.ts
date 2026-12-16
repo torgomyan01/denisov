@@ -20,6 +20,7 @@ const cartLineSchema = z
     qty: z.number().int().min(1).max(99),
     modifiers: z.array(cartModifierSchema).max(20).default([]),
     isPreorder: z.boolean().optional(),
+    stockQty: z.number().int().nonnegative().nullable().optional(),
   })
   .transform((line) => {
     const modifiers = line.modifiers ?? [];

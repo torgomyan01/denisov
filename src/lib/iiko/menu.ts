@@ -42,6 +42,11 @@ export type IikoCatalogItem = {
   defaultModifiers: IikoDefaultModifier[];
   /** True when iiko stop-list reports balance <= 0 for this product. */
   inStopList?: boolean;
+  /**
+   * Remaining balance from iiko stop-list.
+   * `null` = product not listed (no qty limit from iiko).
+   */
+  stockBalance?: number | null;
   missing: {
     description: boolean;
     price: boolean;
@@ -197,13 +202,14 @@ type StopListsResponse = {
 };
 
 /**
- * Fetches iiko stop-list product IDs whose remaining balance is <= 0.
- * Non-fatal: if the stop-list endpoint fails, returns an empty set so menu sync still succeeds.
+ * Fetches iiko stop-list balances per productId.
+ * Non-fatal: on failure returns an empty map so menu sync still succeeds.
+ * If the same product appears more than once, the minimum balance wins.
  */
-const fetchIikoStopListProductIds = async (
+const fetchIikoStopListBalances = async (
   config: ReturnType<typeof getIikoConfig>,
-): Promise<Set<string>> => {
-  const out = new Set<string>();
+): Promise<Map<string, number>> => {
+  const out = new Map<string, number>();
   try {
     const res = await iikoRequest<StopListsResponse>(
       "/api/1/stop_lists",
@@ -219,13 +225,16 @@ const fetchIikoStopListProductIds = async (
       for (const tgBlock of orgBlock.items || []) {
         for (const row of tgBlock.items || []) {
           const productId = String(row.productId || "").trim();
+          if (!productId) continue;
           const balance =
             typeof row.balance === "number" && Number.isFinite(row.balance)
               ? row.balance
               : 0;
-          if (productId && balance <= 0) {
-            out.add(productId);
-          }
+          const prev = out.get(productId);
+          out.set(
+            productId,
+            prev == null ? balance : Math.min(prev, balance),
+          );
         }
       }
     }
@@ -248,9 +257,9 @@ export const fetchIikoCatalog = async (): Promise<
   }
 
   try {
-    const [menus, stopListIds] = await Promise.all([
+    const [menus, stopListBalances] = await Promise.all([
       iikoRequest<MenusResponse>("/api/2/menu", {}, config),
-      fetchIikoStopListProductIds(config),
+      fetchIikoStopListBalances(config),
     ]);
     const external = menus.externalMenus?.[0];
     if (!external?.id) {
@@ -301,6 +310,11 @@ export const fetchIikoCatalog = async (): Promise<
           const { groups: modifierGroups, defaults: defaultModifiers } =
             buildModifierGroups(raw.modifierGroups, modifierById);
           const productId = String(raw.productId || "");
+          const stockBalance = productId
+            ? (stopListBalances.get(productId) ?? null)
+            : null;
+          const inStopList =
+            stockBalance != null && stockBalance <= 0;
 
           return {
             productId,
@@ -317,7 +331,8 @@ export const fetchIikoCatalog = async (): Promise<
             carbs: numOrNull(nutritions?.carbs),
             modifierGroups,
             defaultModifiers,
-            inStopList: productId ? stopListIds.has(productId) : false,
+            inStopList,
+            stockBalance,
             missing: {
               description: !description,
               price: price == null,

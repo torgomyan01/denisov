@@ -25,6 +25,7 @@ import {
   buildCartLineKey,
   menuItemNeedsModifierChoice,
 } from "@/lib/menu-modifiers";
+import { canAddProductQty } from "@/lib/cart-stock";
 import { useAppDispatch, useAppSelector, useClientReady } from "@/store/hooks";
 import {
   addToCartQuiet,
@@ -247,11 +248,12 @@ export const MenuPageView = ({ site, customer }: MenuPageProps) => {
       categoryId: category.id,
       categoryName: category.name || "",
       modifiers,
+      stockQty: item.stockQty,
     };
   };
 
   const addOne = (item: MenuItem, category: MenuCategory) => {
-    if (!ordersEnabled || item.inStock === false) return;
+    if (!ordersEnabled || item.inStock === false || item.stockQty === 0) return;
     if (item.showInDelivery === false) return;
     if (!isCategoryAvailableNow(category)) return;
     if (menuItemNeedsModifierChoice(item)) {
@@ -262,14 +264,14 @@ export const MenuPageView = ({ site, customer }: MenuPageProps) => {
   };
 
   const bumpOne = (item: MenuItem, category: MenuCategory) => {
-    if (!ordersEnabled || item.inStock === false) return;
+    if (!ordersEnabled || item.inStock === false || item.stockQty === 0) return;
     if (item.showInDelivery === false) return;
     if (!isCategoryAvailableNow(category)) return;
     if (menuItemNeedsModifierChoice(item)) {
       setModifierTarget({ item, category });
       return;
     }
-    dispatch(incrementQty(item.id));
+    dispatch(incrementQty({ id: item.id, stockQty: item.stockQty }));
   };
 
   const dropOne = (item: MenuItem) => {
@@ -405,9 +407,18 @@ export const MenuPageView = ({ site, customer }: MenuPageProps) => {
                       <div className="grid grid-cols-2 gap-3 sm:gap-[1.15rem] min-[980px]:grid-cols-3 min-[980px]:gap-5">
                         {items.map((item, ii) => {
                           const qty = qtyById.get(item.id) ?? 0;
-                          const soldOut = item.inStock === false;
+                          const soldOut =
+                            item.inStock === false || item.stockQty === 0;
+                          const atStockLimit = !canAddProductQty(
+                            cartItems,
+                            item.id,
+                            item.stockQty,
+                          );
                           const canAdd =
-                            ordersEnabled && available && !soldOut;
+                            ordersEnabled &&
+                            available &&
+                            !soldOut &&
+                            !atStockLimit;
                           const href = `/menu/${menuItemSlug(item)}`;
                           return (
                             <article

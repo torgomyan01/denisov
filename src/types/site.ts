@@ -94,6 +94,12 @@ export interface MenuItem {
   carbs: number | null;
   showInDelivery: boolean;
   inStock: boolean;
+  /**
+   * Remaining units from iiko stop-list balance.
+   * `null` = no limit reported (unlimited up to cart hard cap).
+   * `0` = sold out.
+   */
+  stockQty: number | null;
   showInUpsell: boolean;
   upsellSortOrder: number;
   /** Comma-separated landing slugs, e.g. "sbudetsa" */
@@ -105,6 +111,10 @@ export interface MenuItem {
   /** Optional grouping on landing page, e.g. "Салаты" */
   landingCategory: string;
   landingSortOrder: number;
+  /** Landing-only price (e.g. /sbudetsa). Empty → use `price`. */
+  landingPrice: string;
+  /** Landing-only weight/portion. Empty → use `weight`. */
+  landingWeight: string;
   /** Pre-order item (cannot be mixed with regular menu items in cart) */
   isPreorder: boolean;
   /** iiko Cloud productId (UUID). Empty until mapped in admin. */

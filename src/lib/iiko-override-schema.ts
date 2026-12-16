@@ -25,6 +25,8 @@ export const iikoMenuOverrideSchema = z.object({
   guestsLabel: z.string().max(100).default(""),
   landingCategory: z.string().max(100).default(""),
   landingSortOrder: z.number().int().min(0).max(9999).default(0),
+  landingPrice: z.string().max(64).default(""),
+  landingWeight: z.string().max(64).default(""),
   isPreorder: z.boolean().default(false),
   clearImage: z.boolean().optional(),
 });
