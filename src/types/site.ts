@@ -159,6 +159,10 @@ export interface DeliverySettings {
   title: string;
   subtitle: string;
   ordersEnabled: boolean;
+  /** Allow самовывоз in cart/checkout. */
+  pickupEnabled: boolean;
+  /** Allow courier delivery in cart/checkout. */
+  deliveryEnabled: boolean;
   /**
    * When true, delivery checkout offers «при получении» (cash/card to courier).
    * Default false — external courier company does not collect payment.

@@ -217,7 +217,7 @@ model PreorderSet {
   name         String   @db.VarChar(255)
   guestsLabel  String   @default("") @db.VarChar(100)
   image        String   @default("") @db.VarChar(500)
-  /// JSON array of { name: string, weight: string }
+  /// JSON array of { name, weight, productId?, qty? } — productId expands set into iiko lines.
   itemsJson    String   @default("[]") @db.Text
   priceRub     Int      @default(0)
   compareAtRub Int?
@@ -259,6 +259,10 @@ model DeliverySettings {
   title            String   @default("Доставка из Денисова") @db.VarChar(255)
   subtitle         String   @default("") @db.VarChar(500)
   ordersEnabled    Boolean  @default(true)
+  /// Allow pickup (самовывоз) checkout. Independent of courier delivery.
+  pickupEnabled    Boolean  @default(true)
+  /// Allow courier delivery checkout.
+  deliveryEnabled  Boolean  @default(true)
   /// Allow cash/card to courier on delivery (off while using external courier).
   deliveryPayOnReceiptEnabled Boolean @default(false)
   /// Fallback min cart ₽ when no multi-zones (or zone min is 0).

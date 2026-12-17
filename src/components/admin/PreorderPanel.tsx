@@ -1452,7 +1452,14 @@ export const PreorderPanel = ({ onToast }: PreorderPanelProps) => {
                   <div>
                     <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-ink/70">
                       Состав сета ({editingSet.items.length})
+                      {editingSet.items.some((r) => r.productId)
+                        ? ` · iiko ${editingSet.items.filter((r) => r.productId).length}/${editingSet.items.length}`
+                        : ""}
                     </span>
+                    <p className="mt-1 mb-0 text-[0.75rem] leading-[1.35] text-ink/48">
+                      При заказе сет раскрывается в позиции iiko (колонка «кол-во»
+                      — сколько порций каждого блюда в одном сете).
+                    </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <button
@@ -1512,7 +1519,12 @@ export const PreorderPanel = ({ onToast }: PreorderPanelProps) => {
                                 ...editingSet,
                                 items: [
                                   ...editingSet.items,
-                                  { name: it.name, weight: it.weight || "" },
+                                  {
+                                    name: it.name,
+                                    weight: it.weight || "",
+                                    productId: it.id,
+                                    qty: 1,
+                                  },
                                 ],
                               });
                               setSetPickerOpen(false);
@@ -1536,58 +1548,87 @@ export const PreorderPanel = ({ onToast }: PreorderPanelProps) => {
 
                 <div className="space-y-2">
                   {editingSet.items.map((row, idx) => (
-                    <div key={idx} className="flex items-center gap-1.5">
-                      <div className="flex flex-col gap-0.5">
+                    <div key={idx} className="flex flex-col gap-1">
+                      <div className="flex items-center gap-1.5">
+                        <div className="flex flex-col gap-0.5">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => moveSetItem(idx, -1)}
+                            className="rounded p-0.5 text-ink/40 hover:bg-ink/8 hover:text-ink disabled:opacity-25"
+                            title="Вверх"
+                          >
+                            <ArrowUp className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === editingSet.items.length - 1}
+                            onClick={() => moveSetItem(idx, 1)}
+                            className="rounded p-0.5 text-ink/40 hover:bg-ink/8 hover:text-ink disabled:opacity-25"
+                            title="Вниз"
+                          >
+                            <ArrowDown className="h-3 w-3" />
+                          </button>
+                        </div>
+                        <input
+                          type="text"
+                          value={row.name}
+                          onChange={(e) =>
+                            updateSetItem(idx, { name: e.target.value })
+                          }
+                          placeholder="Оливье"
+                          className={inputClass({ compact: true })}
+                        />
+                        <input
+                          type="text"
+                          value={row.weight}
+                          onChange={(e) =>
+                            updateSetItem(idx, { weight: e.target.value })
+                          }
+                          placeholder="500 г"
+                          className={`${inputClass({ compact: true })} max-w-[110px]`}
+                        />
+                        <input
+                          type="number"
+                          min={1}
+                          max={99}
+                          value={row.qty ?? 1}
+                          onChange={(e) =>
+                            updateSetItem(idx, {
+                              qty: Math.max(
+                                1,
+                                Math.min(99, Number(e.target.value) || 1),
+                              ),
+                            })
+                          }
+                          title="Кол-во порций iiko в одном сете"
+                          className={`${inputClass({ compact: true })} max-w-[72px]`}
+                        />
                         <button
                           type="button"
-                          disabled={idx === 0}
-                          onClick={() => moveSetItem(idx, -1)}
-                          className="rounded p-0.5 text-ink/40 hover:bg-ink/8 hover:text-ink disabled:opacity-25"
-                          title="Вверх"
+                          onClick={() =>
+                            setEditingSet({
+                              ...editingSet,
+                              items: editingSet.items.filter((_, i) => i !== idx),
+                            })
+                          }
+                          className="grid size-9 shrink-0 place-items-center rounded-lg border border-ink/10 text-ink/45 transition hover:border-danger/35 hover:bg-danger/10 hover:text-danger"
+                          title="Убрать позицию"
                         >
-                          <ArrowUp className="h-3 w-3" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={idx === editingSet.items.length - 1}
-                          onClick={() => moveSetItem(idx, 1)}
-                          className="rounded p-0.5 text-ink/40 hover:bg-ink/8 hover:text-ink disabled:opacity-25"
-                          title="Вниз"
-                        >
-                          <ArrowDown className="h-3 w-3" />
+                          <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </div>
-                      <input
-                        type="text"
-                        value={row.name}
-                        onChange={(e) =>
-                          updateSetItem(idx, { name: e.target.value })
-                        }
-                        placeholder="Оливье"
-                        className={inputClass({ compact: true })}
-                      />
-                      <input
-                        type="text"
-                        value={row.weight}
-                        onChange={(e) =>
-                          updateSetItem(idx, { weight: e.target.value })
-                        }
-                        placeholder="500 г"
-                        className={`${inputClass({ compact: true })} max-w-[130px]`}
-                      />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setEditingSet({
-                            ...editingSet,
-                            items: editingSet.items.filter((_, i) => i !== idx),
-                          })
-                        }
-                        className="grid size-9 shrink-0 place-items-center rounded-lg border border-ink/10 text-ink/45 transition hover:border-danger/35 hover:bg-danger/10 hover:text-danger"
-                        title="Убрать позицию"
+                      <p
+                        className={`m-0 pl-7 text-[10px] ${
+                          row.productId
+                            ? "text-[#3d4a3a]"
+                            : "text-danger/80"
+                        }`}
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                        {row.productId
+                          ? `iiko: ${row.productId.slice(0, 8)}… ×${row.qty ?? 1}`
+                          : "Нет iiko UUID — добавьте «Из меню», иначе позиция не уйдёт на кухню"}
+                      </p>
                     </div>
                   ))}
                 </div>

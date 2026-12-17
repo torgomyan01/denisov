@@ -24,6 +24,10 @@ export interface PreorderSlotAvailability extends PreorderSlot {
 export interface PreorderSetItemRow {
   name: string;
   weight: string;
+  /** iiko product UUID — when set, this line expands into the kitchen order. */
+  productId?: string;
+  /** How many of that iiko product per 1 set (portions / pieces). Default 1. */
+  qty?: number;
 }
 
 export interface PreorderSetData {
@@ -162,6 +166,9 @@ export const parsePreorderSlots = (raw: string | null | undefined): PreorderSlot
   }
 };
 
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 export const parsePreorderSetItems = (
   raw: string | null | undefined,
 ): PreorderSetItemRow[] => {
@@ -176,12 +183,94 @@ export const parsePreorderSetItems = (
       const name = String(e.name ?? "").trim();
       const weight = String(e.weight ?? "").trim();
       if (!name) continue;
-      out.push({ name, weight });
+      const productIdRaw = String(e.productId ?? "").trim();
+      const productId = UUID_RE.test(productIdRaw) ? productIdRaw : undefined;
+      const qtyNum = Number(e.qty ?? 1);
+      const qty =
+        Number.isFinite(qtyNum) && qtyNum > 0
+          ? Math.min(99, Math.round(qtyNum))
+          : 1;
+      out.push(
+        productId
+          ? { name, weight, productId, qty }
+          : qty > 1
+            ? { name, weight, qty }
+            : { name, weight },
+      );
     }
     return out;
   } catch {
     return [];
   }
+};
+
+/** Parse grams / pieces from labels like "200 г", "3 шт", "2 пор.". */
+export const parsePortionAmount = (raw: string): {
+  kind: "grams" | "pieces" | "unknown";
+  value: number;
+} => {
+  const s = raw.trim().toLowerCase().replace(",", ".");
+  const piece = s.match(/(\d+(?:\.\d+)?)\s*(шт|пор\.?|порц)/i);
+  if (piece) {
+    return { kind: "pieces", value: Number(piece[1]) };
+  }
+  const grams = s.match(/(\d+(?:\.\d+)?)\s*(?:г|гр\.?|g)(?!\p{L})/iu);
+  if (grams) {
+    return { kind: "grams", value: Number(grams[1]) };
+  }
+  const bare = Number(s.replace(/[^\d.]/g, ""));
+  if (Number.isFinite(bare) && bare > 0) {
+    return { kind: "unknown", value: bare };
+  }
+  return { kind: "unknown", value: 0 };
+};
+
+/**
+ * Expand a curated set into iiko product lines (one order, many kitchen items).
+ * Unmapped rows are listed in `missing` and omitted from `lines`.
+ */
+export const expandPreorderSetToIikoLines = (
+  items: PreorderSetItemRow[],
+  setQty: number,
+  priceByProductId?: ReadonlyMap<string, string>,
+): {
+  lines: Array<{
+    productId: string;
+    name: string;
+    price: string;
+    qty: number;
+  }>;
+  missing: string[];
+} => {
+  const setCount = Math.max(1, Math.min(99, Math.round(setQty) || 1));
+  const merged = new Map<
+    string,
+    { productId: string; name: string; price: string; qty: number }
+  >();
+  const missing: string[] = [];
+
+  for (const row of items) {
+    const productId = (row.productId || "").trim();
+    if (!UUID_RE.test(productId)) {
+      missing.push(row.weight ? `${row.name} (${row.weight})` : row.name);
+      continue;
+    }
+    const unitQty = Math.max(1, Math.min(99, Math.round(row.qty ?? 1) || 1));
+    const qty = unitQty * setCount;
+    const prev = merged.get(productId);
+    if (prev) {
+      prev.qty += qty;
+      continue;
+    }
+    merged.set(productId, {
+      productId,
+      name: row.name.slice(0, 255),
+      price: (priceByProductId?.get(productId) || "").slice(0, 64),
+      qty,
+    });
+  }
+
+  return { lines: [...merged.values()], missing };
 };
 
 export const hasLandingTag = (landings: string, slug: string): boolean => {

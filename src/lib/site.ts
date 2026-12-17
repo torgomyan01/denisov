@@ -105,6 +105,8 @@ const mapDeliveryRow = (
     title: string;
     subtitle: string;
     ordersEnabled: boolean;
+    pickupEnabled?: boolean;
+    deliveryEnabled?: boolean;
     deliveryPayOnReceiptEnabled?: boolean;
     minOrderAmount: number;
     deliveryFee: number;
@@ -132,6 +134,8 @@ const mapDeliveryRow = (
     title: row.title || createDefaultDeliverySettings().title,
     subtitle: row.subtitle ?? "",
     ordersEnabled: row.ordersEnabled !== false,
+    pickupEnabled: row.pickupEnabled !== false,
+    deliveryEnabled: row.deliveryEnabled !== false,
     deliveryPayOnReceiptEnabled: row.deliveryPayOnReceiptEnabled === true,
     minOrderAmount: parseNonNegInt(row.minOrderAmount, 0),
     deliveryFee: parseNonNegInt(row.deliveryFee, 0),
@@ -176,6 +180,8 @@ export const normalizeSite = (raw: unknown): SiteData => {
     zoneCenterLat: parseOptionalFloat(parsed.delivery?.zoneCenterLat),
     zoneCenterLng: parseOptionalFloat(parsed.delivery?.zoneCenterLng),
     ordersEnabled: parsed.delivery?.ordersEnabled !== false,
+    pickupEnabled: parsed.delivery?.pickupEnabled !== false,
+    deliveryEnabled: parsed.delivery?.deliveryEnabled !== false,
     deliveryPayOnReceiptEnabled:
       parsed.delivery?.deliveryPayOnReceiptEnabled === true,
     minOrderAmount: parseNonNegInt(parsed.delivery?.minOrderAmount, 0),
@@ -386,6 +392,8 @@ export const saveSite = async (content: SiteData): Promise<SiteData> => {
         title: delivery.title,
         subtitle: delivery.subtitle,
         ordersEnabled: delivery.ordersEnabled,
+        pickupEnabled: delivery.pickupEnabled !== false,
+        deliveryEnabled: delivery.deliveryEnabled !== false,
         deliveryPayOnReceiptEnabled: delivery.deliveryPayOnReceiptEnabled === true,
         minOrderAmount: delivery.minOrderAmount,
         deliveryFee: delivery.deliveryFee,
@@ -402,6 +410,8 @@ export const saveSite = async (content: SiteData): Promise<SiteData> => {
         title: delivery.title,
         subtitle: delivery.subtitle,
         ordersEnabled: delivery.ordersEnabled,
+        pickupEnabled: delivery.pickupEnabled !== false,
+        deliveryEnabled: delivery.deliveryEnabled !== false,
         deliveryPayOnReceiptEnabled: delivery.deliveryPayOnReceiptEnabled === true,
         minOrderAmount: delivery.minOrderAmount,
         deliveryFee: delivery.deliveryFee,

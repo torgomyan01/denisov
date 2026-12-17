@@ -1,12 +1,12 @@
 import {
   createIikoDeliveryOrderReliable,
-  isIikoProductId,
   syncIikoOnlinePaymentComment,
   syncIikoPaidOnline,
   type IikoCreateModifier,
 } from "@/lib/iiko/create-delivery";
 import { loadIikoDefaultModifiersByProductId } from "@/lib/iiko/catalog-cache";
 import { isIikoConfigured } from "@/lib/iiko/config";
+import { resolveOrderLinesForIiko } from "@/lib/preorder-iiko";
 import { prisma } from "@/lib/prisma";
 import { notifyCustomerOrderStatus } from "@/lib/web-push";
 import type { OrderStatus } from "@/lib/orders";
@@ -134,11 +134,17 @@ export const fulfillSberPaidOrder = async (
       order.iikoCreationStatus !== "Success" &&
       order.iikoCreationStatus !== "skipped"
     ) {
-      const catalogLines = order.items.filter((line) =>
-        isIikoProductId(line.productId),
+      const resolved = await resolveOrderLinesForIiko(
+        order.items.map((line) => ({
+          productId: line.productId,
+          name: line.name,
+          price: line.price,
+          qty: line.qty,
+          modifiersJson: line.modifiersJson,
+        })),
       );
-      // Preorder sets-only orders stay site-only (composition already in comment).
-      if (catalogLines.length) {
+      // Expand НГ-сеты into iiko lines; skip only if nothing can be sent.
+      if (resolved.lines.length) {
         const defaultModifiersByProduct =
           await loadIikoDefaultModifiersByProductId();
         const iikoResult = await createIikoDeliveryOrderReliable({
@@ -163,7 +169,7 @@ export const fulfillSberPaidOrder = async (
           deliveryCourierComment: order.deliveryCourierComment,
           deliveryLat: order.deliveryLat,
           deliveryLng: order.deliveryLng,
-          items: catalogLines.map((line) => {
+          items: resolved.lines.map((line) => {
             let modifiers: IikoCreateModifier[] = [];
             try {
               const parsed = JSON.parse(line.modifiersJson || "[]") as unknown;

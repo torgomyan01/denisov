@@ -185,6 +185,8 @@ export const CartDrawer = ({
     deliveryLng == null ||
     isPointInDeliveryZone(delivery, deliveryLat, deliveryLng);
   const ordersEnabled = delivery.ordersEnabled !== false;
+  const pickupEnabled = delivery.pickupEnabled !== false;
+  const deliveryEnabled = delivery.deliveryEnabled !== false;
   const [mounted, setMounted] = useState(false);
   const [visible, setVisible] = useState(false);
   const [locationOpen, setLocationOpen] = useState(false);
@@ -282,8 +284,25 @@ export const CartDrawer = ({
   // Pre-order rules changed under an already chosen delivery (total dropped or own dishes): fall back to pickup.
   useEffect(() => {
     if (!deliveryBlockReason || fulfillmentMode !== "delivery") return;
+    if (!pickupEnabled) return;
     dispatch(setFulfillmentMode("pickup"));
-  }, [deliveryBlockReason, fulfillmentMode, dispatch]);
+  }, [deliveryBlockReason, fulfillmentMode, pickupEnabled, dispatch]);
+
+  // Admin channel toggles: keep cart on an available fulfillment mode.
+  useEffect(() => {
+    if (fulfillmentMode === "pickup" && !pickupEnabled && deliveryEnabled) {
+      dispatch(setFulfillmentMode("delivery"));
+      return;
+    }
+    if (fulfillmentMode === "delivery" && !deliveryEnabled && pickupEnabled) {
+      dispatch(setFulfillmentMode("pickup"));
+    }
+  }, [
+    fulfillmentMode,
+    pickupEnabled,
+    deliveryEnabled,
+    dispatch,
+  ]);
 
   const locationLabel =
     fulfillmentMode === "pickup" ? "Самовывоз" : "Доставка";
@@ -644,18 +663,20 @@ export const CartDrawer = ({
                       <div className="flex flex-col gap-[0.45rem] px-[0.1rem] pt-[0.15rem] pb-1">
                         <button
                           type="button"
-                          className={optionClass(fulfillmentMode === "pickup")}
+                          className={`${optionClass(fulfillmentMode === "pickup")} disabled:cursor-not-allowed disabled:opacity-50`}
                           onClick={() => {
-                            if (!pickupPoints.length) return;
+                            if (!pickupEnabled || !pickupPoints.length) return;
                             setPickupPickerOpen(true);
                           }}
-                          disabled={!pickupPoints.length}
+                          disabled={!pickupEnabled || !pickupPoints.length}
                         >
                           <span className={optionTitle}>Самовывоз</span>
                           <span className={optionSub}>
-                            {pickupPoints.length
-                              ? selectedPoint?.name || "Выберите точку"
-                              : "Точки пока не добавлены"}
+                            {!pickupEnabled
+                              ? "Временно недоступен"
+                              : pickupPoints.length
+                                ? selectedPoint?.name || "Выберите точку"
+                                : "Точки пока не добавлены"}
                           </span>
                           {fulfillmentMode === "pickup" && selectedPoint ? (
                             <span className="mt-[0.1rem] text-[0.78rem] text-ink/42">
@@ -667,20 +688,25 @@ export const CartDrawer = ({
                         <button
                           type="button"
                           className={`${optionClass(fulfillmentMode === "delivery")} disabled:cursor-not-allowed disabled:opacity-50`}
-                          disabled={Boolean(deliveryBlockReason)}
+                          disabled={
+                            !deliveryEnabled || Boolean(deliveryBlockReason)
+                          }
                           onClick={() => {
+                            if (!deliveryEnabled) return;
                             dispatch(setFulfillmentMode("delivery"));
                           }}
                         >
                           <span className={optionTitle}>Доставка</span>
                           <span className={optionSub}>
-                            {deliveryBlockReason
-                              ? deliveryBlockReason
-                              : deliveryReady && deliveryAddressLabel
-                                ? deliveryAddressLabel
-                                : deliveryReady
-                                  ? "Адрес выбран"
-                                  : "Введите улицу и дом"}
+                            {!deliveryEnabled
+                              ? "Временно недоступна"
+                              : deliveryBlockReason
+                                ? deliveryBlockReason
+                                : deliveryReady && deliveryAddressLabel
+                                  ? deliveryAddressLabel
+                                  : deliveryReady
+                                    ? "Адрес выбран"
+                                    : "Введите улицу и дом"}
                           </span>
                         </button>
                         {fulfillmentMode === "delivery" ? (
@@ -1171,6 +1197,25 @@ export const CartDrawer = ({
                   Приём заказов временно приостановлен.
                 </p>
               ) : null}
+              {ordersEnabled && !pickupEnabled && !deliveryEnabled ? (
+                <p className="mb-3 rounded-[12px] border border-clay/25 bg-clay/8 px-3 py-2 text-[0.85rem] text-ink/70">
+                  Самовывоз и доставка временно недоступны.
+                </p>
+              ) : null}
+              {ordersEnabled &&
+              fulfillmentMode === "pickup" &&
+              !pickupEnabled ? (
+                <p className="mb-3 rounded-[12px] border border-clay/25 bg-clay/8 px-3 py-2 text-[0.85rem] text-ink/70">
+                  Самовывоз временно недоступен.
+                </p>
+              ) : null}
+              {ordersEnabled &&
+              fulfillmentMode === "delivery" &&
+              !deliveryEnabled ? (
+                <p className="mb-3 rounded-[12px] border border-clay/25 bg-clay/8 px-3 py-2 text-[0.85rem] text-ink/70">
+                  Доставка курьером временно недоступна.
+                </p>
+              ) : null}
               {fulfillmentMode === "delivery" && !totals.meetsMinimum ? (
                 <p className="mb-3 rounded-[12px] border border-ink/10 bg-ink/4 px-3 py-2 text-[0.85rem] text-ink/65">
                   До минимальной суммы доставки ещё{" "}
@@ -1228,9 +1273,13 @@ export const CartDrawer = ({
                   !ordersEnabled ||
                   !items.length ||
                   !totals.meetsMinimum ||
-                  (fulfillmentMode === "pickup" && !selectedPoint) ||
+                  (fulfillmentMode === "pickup" &&
+                    (!pickupEnabled || !selectedPoint)) ||
                   (fulfillmentMode === "delivery" &&
-                    (!deliveryReady || Boolean(deliveryBlockReason))) ||
+                    (!deliveryEnabled ||
+                      !deliveryReady ||
+                      Boolean(deliveryBlockReason))) ||
+                  (!pickupEnabled && !deliveryEnabled) ||
                   (!isPreorderCart && timeMode === "scheduled" && !scheduledAt)
                 }
                 onClick={() => void onCheckout()}

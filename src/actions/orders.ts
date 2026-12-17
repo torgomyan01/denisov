@@ -36,6 +36,7 @@ import {
   parsePreorderSetItems,
   type PreorderServingMode,
 } from "@/lib/preorder";
+import { resolveOrderLinesForIiko } from "@/lib/preorder-iiko";
 import { createDefaultDeliverySettings } from "@/lib/delivery-defaults";
 import { isIikoConfigured } from "@/lib/iiko/config";
 import { autoRetryFailedIikoCreations } from "@/lib/iiko/auto-retry-create";
@@ -228,6 +229,26 @@ export const placeOrderAction = async (
       };
     }
 
+    if (
+      cart.fulfillmentMode === "pickup" &&
+      deliverySettings.pickupEnabled === false
+    ) {
+      return {
+        success: false,
+        error: "Самовывоз временно недоступен",
+      };
+    }
+
+    if (
+      cart.fulfillmentMode === "delivery" &&
+      deliverySettings.deliveryEnabled === false
+    ) {
+      return {
+        success: false,
+        error: "Доставка курьером временно недоступна",
+      };
+    }
+
     const deliveryOnlyOnline =
       cart.fulfillmentMode === "delivery" &&
       deliverySettings.deliveryPayOnReceiptEnabled !== true;
@@ -412,8 +433,22 @@ export const placeOrderAction = async (
     const iikoEnabled = isIikoConfigured();
     if (iikoEnabled) {
       for (const line of itemsData) {
-        // Curated /sbudetsa sets are site-only (cuid) — they go to the site order + comment, not as iiko product lines.
-        if (line.isPreorderSet) continue;
+        if (line.isPreorderSet) {
+          const setRow = preorderSetById.get(line.productId);
+          const composition = setRow
+            ? parsePreorderSetItems(setRow.itemsJson)
+            : [];
+          const linked = composition.filter(
+            (row) => row.productId && isIikoProductId(row.productId),
+          );
+          if (!linked.length) {
+            return {
+              success: false,
+              error: `«${line.name}»: состав не привязан к iiko — обновите сет в админке`,
+            };
+          }
+          continue;
+        }
         if (!isIikoProductId(line.productId)) {
           return {
             success: false,
@@ -615,30 +650,42 @@ export const placeOrderAction = async (
     }
 
     // Все заказы (в т.ч. Sber pending) сразу уходят в iiko — кухня видит их до оплаты.
-    // Preorder sets have no iiko product UUID: send only catalog lines; set composition is in the order comment.
+    // НГ-сеты раскрываются в позиции iiko по productId в составе сета.
     let orderWithIiko = order;
-    const iikoItems = itemsData.filter(
-      (line) => !line.isPreorderSet && isIikoProductId(line.productId),
-    );
-    const hasOnlyPreorderSets =
-      itemsData.length > 0 && iikoItems.length === 0;
 
-    if (iikoEnabled && hasOnlyPreorderSets) {
-      orderWithIiko = await prisma.order.update({
-        where: { id: order.id },
-        data: {
-          iikoCreationStatus: "skipped",
-          iikoSyncError: "",
-          statusLogs: {
-            create: {
-              status: order.status,
-              note: "НГ сеты — только на сайте (состав в комментарии заказа)",
+    if (iikoEnabled) {
+      const resolved = await resolveOrderLinesForIiko(
+        itemsData.map((line) => ({
+          productId: line.productId,
+          name: line.name,
+          price: line.price,
+          qty: line.qty,
+          modifiersJson: line.modifiersJson,
+        })),
+      );
+      const missingNote = resolved.missingBySet.length
+        ? `; без iiko: ${resolved.missingBySet
+            .map((m) => `${m.setName} (${m.missing.join(", ")})`)
+            .join("; ")}`
+        : "";
+
+      if (!resolved.lines.length) {
+        orderWithIiko = await prisma.order.update({
+          where: { id: order.id },
+          data: {
+            iikoCreationStatus: "Error",
+            iikoSyncError:
+              "Не удалось собрать позиции iiko (проверьте привязку сетов)",
+            statusLogs: {
+              create: {
+                status: order.status,
+                note: "iiko: сет без привязанных позиций",
+              },
             },
           },
-        },
-        include: orderInclude,
-      });
-    } else if (iikoEnabled) {
+          include: orderInclude,
+        });
+      } else {
       const defaultModifiersByProduct =
         await loadIikoDefaultModifiersByProductId();
       const iikoResult = await createIikoDeliveryOrderReliable({
@@ -663,8 +710,9 @@ export const placeOrderAction = async (
         deliveryCourierComment: order.deliveryCourierComment,
         deliveryLat: order.deliveryLat,
         deliveryLng: order.deliveryLng,
-        items: iikoItems.map((line) => {
-          const fromCart: IikoCreateModifier[] = (line.modifiers || []).map(
+        items: resolved.lines.map((line) => {
+          const source = itemsData.find((row) => row.productId === line.productId);
+          const fromCart: IikoCreateModifier[] = (source?.modifiers || []).map(
             (mod) => ({
               productId: mod.productId,
               productGroupId: mod.groupId,
@@ -703,10 +751,10 @@ export const placeOrderAction = async (
                 create: {
                   status: order.status,
                   note: `Отправлено в iiko (${iikoResult.creationStatus}, попыток: ${iikoResult.attempts})${
-                    itemsData.some((l) => l.isPreorderSet)
-                      ? "; сеты — в комментарии"
+                    resolved.expandedSetNames.length
+                      ? `; сеты → ${resolved.lines.length} поз.`
                       : ""
-                  }`,
+                  }${missingNote}`.slice(0, 255),
                 },
               },
             }
@@ -725,8 +773,9 @@ export const placeOrderAction = async (
                 },
               },
             },
-        include: orderInclude,
-      });
+          include: orderInclude,
+        });
+      }
     }
 
     if (cart.fulfillmentMode === "delivery") {
@@ -932,13 +981,20 @@ export const retryIikoOrderSyncAction = async (
       return { success: true, data: toOrderPublic(existing) };
     }
 
-    const iikoLines = existing.items.filter((line) =>
-      isIikoProductId(line.productId),
+    const resolved = await resolveOrderLinesForIiko(
+      existing.items.map((line) => ({
+        productId: line.productId,
+        name: line.name,
+        price: line.price,
+        qty: line.qty,
+        modifiersJson: line.modifiersJson,
+      })),
     );
-    if (!iikoLines.length) {
+    if (!resolved.lines.length) {
       return {
         success: false,
-        error: "НГ сеты — только на сайте (состав в комментарии заказа)",
+        error:
+          "Нет позиций iiko (привяжите состав сетов к productId в админке)",
       };
     }
 
@@ -1004,12 +1060,8 @@ export const retryIikoOrderSyncAction = async (
       deliveryCourierComment: existing.deliveryCourierComment,
       deliveryLat: existing.deliveryLat,
       deliveryLng: existing.deliveryLng,
-      items: iikoLines.map((line) => {
-        const stored = parseStoredModifiers(
-          "modifiersJson" in line
-            ? String((line as { modifiersJson?: string }).modifiersJson ?? "")
-            : "",
-        );
+      items: resolved.lines.map((line) => {
+        const stored = parseStoredModifiers(line.modifiersJson);
         const defaults = defaultModifiersByProduct.get(line.productId) || [];
         const fallback: IikoCreateModifier[] = defaults.map((mod) => ({
           productId: mod.productId,
@@ -1040,7 +1092,11 @@ export const retryIikoOrderSyncAction = async (
             statusLogs: {
               create: {
                 status: existing.status,
-                note: `Повторно отправлено в iiko (${iikoResult.creationStatus}, попыток: ${iikoResult.attempts})`,
+                note: `Повторно отправлено в iiko (${iikoResult.creationStatus}, попыток: ${iikoResult.attempts}${
+                  resolved.expandedSetNames.length
+                    ? `; сеты → ${resolved.lines.length} поз.`
+                    : ""
+                })`.slice(0, 255),
               },
             },
           }

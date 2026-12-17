@@ -54,10 +54,28 @@ const preorderSettingsSchema = z.object({
   heroImage: z.string().trim().max(500).default(""),
 });
 
-const setItemRowSchema = z.object({
-  name: z.string().trim().min(1).max(160),
-  weight: z.string().trim().max(64).default(""),
-});
+const setItemRowSchema = z
+  .object({
+    name: z.string().trim().min(1).max(160),
+    weight: z.string().trim().max(64).default(""),
+    productId: z.string().trim().max(64).optional().default(""),
+    qty: z.number().int().min(1).max(99).optional().default(1),
+  })
+  .superRefine((row, ctx) => {
+    const id = (row.productId || "").trim();
+    if (!id) return;
+    if (
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+        id,
+      )
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `Некорректный iiko productId у «${row.name}»`,
+        path: ["productId"],
+      });
+    }
+  });
 
 const preorderSetSchema = z.object({
   id: z.string().trim().optional(),
@@ -270,11 +288,23 @@ export const savePreorderSetAction = async (
     }
 
     const d = parsed.data;
+    const normalizedItems = d.items.map((row) => {
+      const productId = (row.productId || "").trim();
+      const qty = Math.max(1, Math.min(99, Math.round(row.qty || 1)));
+      return productId
+        ? {
+            name: row.name,
+            weight: row.weight,
+            productId,
+            qty,
+          }
+        : { name: row.name, weight: row.weight };
+    });
     const payload = {
       name: d.name,
       guestsLabel: d.guestsLabel,
       image: d.image,
-      itemsJson: JSON.stringify(d.items),
+      itemsJson: JSON.stringify(normalizedItems),
       priceRub: d.priceRub,
       compareAtRub: d.compareAtRub ?? null,
       landings: d.landings,

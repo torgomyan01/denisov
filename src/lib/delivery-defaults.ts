@@ -15,6 +15,8 @@ export const createDefaultDeliverySettings = (): DeliverySettings => ({
   title: DEFAULT_DELIVERY_TITLE,
   subtitle: DEFAULT_DELIVERY_SUBTITLE,
   ordersEnabled: true,
+  pickupEnabled: true,
+  deliveryEnabled: true,
   deliveryPayOnReceiptEnabled: false,
   minOrderAmount: 0,
   deliveryFee: 0,

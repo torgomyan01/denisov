@@ -63,6 +63,8 @@ type ZoneForm = {
 
 type GlobalForm = {
   ordersEnabled: boolean;
+  pickupEnabled: boolean;
+  deliveryEnabled: boolean;
   deliveryPayOnReceiptEnabled: boolean;
   title: string;
   subtitle: string;
@@ -170,6 +172,8 @@ export const DeliveryPanel = ({
   );
   const [globalForm, setGlobalForm] = useState<GlobalForm>({
     ordersEnabled: true,
+    pickupEnabled: true,
+    deliveryEnabled: true,
     deliveryPayOnReceiptEnabled: false,
     title: createDefaultDeliverySettings().title,
     subtitle: createDefaultDeliverySettings().subtitle,
@@ -199,6 +203,8 @@ export const DeliveryPanel = ({
       const d = settingsResult.data;
       setGlobalForm({
         ordersEnabled: d.ordersEnabled !== false,
+        pickupEnabled: d.pickupEnabled !== false,
+        deliveryEnabled: d.deliveryEnabled !== false,
         deliveryPayOnReceiptEnabled: d.deliveryPayOnReceiptEnabled === true,
         title: d.title,
         subtitle: d.subtitle,
@@ -265,6 +271,8 @@ export const DeliveryPanel = ({
     setBusy(true);
     const result = await updateDeliverySettingsAction({
       ordersEnabled: settingsDraft.ordersEnabled,
+      pickupEnabled: settingsDraft.pickupEnabled,
+      deliveryEnabled: settingsDraft.deliveryEnabled,
       deliveryPayOnReceiptEnabled: settingsDraft.deliveryPayOnReceiptEnabled,
       title: settingsDraft.title,
       subtitle: settingsDraft.subtitle,
@@ -376,6 +384,26 @@ export const DeliveryPanel = ({
               aria-hidden
             />
             {globalForm.ordersEnabled ? "Заказы открыты" : "Заказы закрыты"}
+          </span>
+          <span
+            className={cx(
+              "inline-flex items-center gap-[0.4rem] rounded-full px-[0.75rem] py-[0.4rem] text-[10px] font-bold tracking-[0.1em] uppercase",
+              globalForm.pickupEnabled
+                ? "bg-[#5a7a60]/14 text-[#3d4a3a]"
+                : "bg-danger/12 text-danger",
+            )}
+          >
+            Самовывоз {globalForm.pickupEnabled ? "вкл" : "выкл"}
+          </span>
+          <span
+            className={cx(
+              "inline-flex items-center gap-[0.4rem] rounded-full px-[0.75rem] py-[0.4rem] text-[10px] font-bold tracking-[0.1em] uppercase",
+              globalForm.deliveryEnabled
+                ? "bg-[#5a7a60]/14 text-[#3d4a3a]"
+                : "bg-danger/12 text-danger",
+            )}
+          >
+            Доставка {globalForm.deliveryEnabled ? "вкл" : "выкл"}
           </span>
           <span className="inline-flex items-center rounded-full border border-ink/10 bg-white/70 px-[0.75rem] py-[0.4rem] text-[10px] font-bold tracking-[0.1em] text-ink/55 uppercase">
             {activeCount} активн.
@@ -703,7 +731,7 @@ export const DeliveryPanel = ({
                       Общие настройки
                     </h3>
                     <p className="mt-[0.35rem] mb-0 text-[0.82rem] leading-[1.4] text-ink/48">
-                      Приём заказов, оплата курьеру и запасные цены без зон.
+                      Приём заказов, самовывоз, доставка и оплата курьеру.
                     </p>
                   </div>
                   <button
@@ -728,6 +756,22 @@ export const DeliveryPanel = ({
                     }
                     title="Приём заказов"
                     description="Выключите, чтобы временно закрыть корзину на сайте — новые заказы не принимаются."
+                  />
+                  <ToggleRow
+                    checked={settingsDraft.pickupEnabled}
+                    onChange={(next) =>
+                      patchSettingsDraft({ pickupEnabled: next })
+                    }
+                    title="Самовывоз"
+                    description="Включите или выключите самовывоз в корзине. Доставка курьером при этом не меняется."
+                  />
+                  <ToggleRow
+                    checked={settingsDraft.deliveryEnabled}
+                    onChange={(next) =>
+                      patchSettingsDraft({ deliveryEnabled: next })
+                    }
+                    title="Доставка курьером"
+                    description="Включите или выключите доставку курьером. Самовывоз при этом не меняется."
                   />
                   <ToggleRow
                     checked={settingsDraft.deliveryPayOnReceiptEnabled}

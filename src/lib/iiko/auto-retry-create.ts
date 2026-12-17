@@ -1,12 +1,12 @@
 import {
   createIikoDeliveryOrderReliable,
-  isIikoProductId,
   isRetriableIikoCreationError,
   type IikoCreateModifier,
   type IikoCreateOrderInput,
 } from "@/lib/iiko/create-delivery";
 import { loadIikoDefaultModifiersByProductId } from "@/lib/iiko/catalog-cache";
 import { isIikoConfigured } from "@/lib/iiko/config";
+import { resolveOrderLinesForIiko } from "@/lib/preorder-iiko";
 import { prisma } from "@/lib/prisma";
 
 const AUTO_RETRY_NOTE_PREFIX = "iiko автоповтор";
@@ -82,11 +82,11 @@ const buildInputFromOrder = async (
     }>;
   },
 ): Promise<IikoCreateOrderInput | { error: string }> => {
-  const catalogLines = order.items.filter((line) =>
-    isIikoProductId(line.productId),
-  );
-  if (!catalogLines.length) {
-    return { error: "Нет позиций с iiko UUID (только НГ-сеты на сайте)" };
+  const resolved = await resolveOrderLinesForIiko(order.items);
+  if (!resolved.lines.length) {
+    return {
+      error: "Нет позиций с iiko UUID (привяжите состав НГ-сетов)",
+    };
   }
 
   const defaultModifiersByProduct = await loadIikoDefaultModifiersByProductId();
@@ -113,7 +113,7 @@ const buildInputFromOrder = async (
     deliveryCourierComment: order.deliveryCourierComment,
     deliveryLat: order.deliveryLat,
     deliveryLng: order.deliveryLng,
-    items: catalogLines.map((line) => {
+    items: resolved.lines.map((line) => {
       const stored = parseStoredModifiers(line.modifiersJson);
       const defaults = defaultModifiersByProduct.get(line.productId) || [];
       const fallback: IikoCreateModifier[] = defaults.map((mod) => ({
@@ -156,6 +156,13 @@ export const autoRetryFailedIikoCreations = async (): Promise<
       status: { notIn: ["Closed", "Cancelled"] },
       OR: [
         { iikoCreationStatus: "Error" },
+        // Old set-only orders were marked skipped — retry after composition link.
+        {
+          AND: [
+            { iikoCreationStatus: "skipped" },
+            { iikoOrderId: null },
+          ],
+        },
         {
           AND: [
             { iikoCreationStatus: "InProgress" },
