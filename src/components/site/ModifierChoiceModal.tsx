@@ -1,7 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   areModifierSelectionsComplete,
   cartModifiersFromSelection,
@@ -18,12 +18,26 @@ type ModifierChoiceModalProps = {
   onConfirm: (modifiers: CartModifier[]) => void;
 };
 
+const pointerOutsideDialog = (
+  event: PointerEvent,
+  dialog: HTMLDialogElement,
+): boolean => {
+  const rect = dialog.getBoundingClientRect();
+  return (
+    event.clientX < rect.left ||
+    event.clientX > rect.right ||
+    event.clientY < rect.top ||
+    event.clientY > rect.bottom
+  );
+};
+
 export const ModifierChoiceModal = ({
   item,
   open,
   onClose,
   onConfirm,
 }: ModifierChoiceModalProps) => {
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const groups = useMemo(() => requiredModifierGroups(item), [item]);
   const [selectedByGroup, setSelectedByGroup] = useState<
     Record<string, string[]>
@@ -43,7 +57,37 @@ export const ModifierChoiceModal = ({
     setSelectedByGroup(initial);
   }, [open, groups]);
 
-  if (!open) return null;
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (!open || !dialog) return;
+
+    dialog.setAttribute("closedby", "any");
+    if (!dialog.open) dialog.showModal();
+
+    let detachLightDismiss = () => {};
+    // `closedby` is missing in Safari. Backdrop taps must still dismiss.
+    if (!("closedBy" in HTMLDialogElement.prototype)) {
+      let pressedOutside = false;
+      const onPointerDown = (event: PointerEvent) => {
+        pressedOutside = pointerOutsideDialog(event, dialog);
+      };
+      const onPointerUp = (event: PointerEvent) => {
+        if (pressedOutside && pointerOutsideDialog(event, dialog)) {
+          dialog.close();
+        }
+      };
+      dialog.addEventListener("pointerdown", onPointerDown);
+      dialog.addEventListener("pointerup", onPointerUp);
+      detachLightDismiss = () => {
+        dialog.removeEventListener("pointerdown", onPointerDown);
+        dialog.removeEventListener("pointerup", onPointerUp);
+      };
+    }
+
+    return () => {
+      detachLightDismiss();
+    };
+  }, [open]);
 
   const complete = areModifierSelectionsComplete(groups, selectedByGroup);
 
@@ -71,23 +115,22 @@ export const ModifierChoiceModal = ({
     onConfirm(cartModifiersFromSelection(groups, selectedByGroup));
   };
 
+  if (!open) return null;
+
   return (
-    <div
-      className="fixed inset-0 z-[80] flex items-end justify-center bg-ink/45 p-0 sm:items-center sm:p-6"
-      role="dialog"
-      aria-modal="true"
+    <dialog
+      ref={dialogRef}
       aria-labelledby="modifier-choice-title"
-      onClick={onClose}
+      className="m-auto box-border max-h-[88vh]! w-full! max-w-[420px]! overflow-y-auto! rounded-t-[1.35rem] border! border-ink/10! bg-paper! p-0! text-left text-ink! shadow-[0_24px_60px_rgba(33,30,25,0.28)] max-sm:mt-auto max-sm:mb-0 max-sm:max-w-none! max-sm:rounded-b-none sm:rounded-[1.35rem] [&:modal]:overscroll-contain backdrop:overflow-hidden backdrop:overscroll-contain backdrop:bg-ink/45"
+      onClose={onClose}
     >
-      <div
-        className="relative max-h-[88vh] w-full max-w-[420px] overflow-y-auto rounded-t-[1.35rem] border border-ink/10 bg-paper px-[1.15rem] pt-[1.15rem] pb-[1.35rem] shadow-[0_24px_60px_rgba(33,30,25,0.28)] sm:rounded-[1.35rem]"
-        onClick={(e) => e.stopPropagation()}
-      >
+      <div className="relative px-[1.15rem] pt-[1.15rem] pb-[1.35rem]">
         <button
           type="button"
-          className="absolute top-3 right-3 grid size-9 place-items-center rounded-full border-0 bg-ink/[0.05] text-ink/70"
+          className="absolute top-3 right-3 grid size-9 cursor-pointer place-items-center rounded-full border-0 bg-ink/[0.05] text-ink/70"
           aria-label="Закрыть"
-          onClick={onClose}
+          autoFocus
+          onClick={() => dialogRef.current?.close()}
         >
           <X size={18} strokeWidth={2} aria-hidden="true" />
         </button>
@@ -95,12 +138,12 @@ export const ModifierChoiceModal = ({
         <p className="m-0 pr-10 text-[0.72rem] uppercase tracking-[0.12em] text-ink/50">
           Выберите вариант
         </p>
-        <h2
+        <h1
           id="modifier-choice-title"
-          className="mt-[0.35rem] font-serif text-[1.55rem] leading-[1.15]"
+          className="mt-[0.35rem] font-serif text-[1.55rem] leading-[1.15] font-normal"
         >
           {item.name}
-        </h2>
+        </h1>
         {item.price ? (
           <p className="mt-[0.35rem] text-[0.95rem] text-ink/55">
             {formatPrice(item.price)}
@@ -166,13 +209,13 @@ export const ModifierChoiceModal = ({
 
         <button
           type="button"
-          className="mt-6 w-full rounded-full border-0 bg-ink px-5 py-3.5 font-sans text-[0.92rem] font-[650] tracking-[0.04em] text-paper disabled:cursor-not-allowed disabled:opacity-45"
+          className="mt-6 w-full cursor-pointer rounded-full border-0 bg-ink px-5 py-3.5 font-sans text-[0.92rem] font-[650] tracking-[0.04em] text-paper disabled:cursor-not-allowed disabled:opacity-45"
           disabled={!complete}
           onClick={confirm}
         >
           Подтвердить и в корзину
         </button>
       </div>
-    </div>
+    </dialog>
   );
 };
