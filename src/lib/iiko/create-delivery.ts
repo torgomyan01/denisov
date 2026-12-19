@@ -24,6 +24,10 @@ export const isRetriableIikoCreationError = (error: string): boolean => {
   ) {
     return false;
   }
+  // Format mismatch is fixed in our payload; a later retry can succeed.
+  if (t.includes("unsupported address format")) {
+    return true;
+  }
   if (!t.trim()) return true;
   return (
     t.includes("timeout") ||
@@ -135,62 +139,18 @@ export const normalizeIikoPhone = (raw: string): string | null => {
 const escapeRegExp = (value: string): string =>
   value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-const stripLeadingCityPrefix = (street: string, city: string): string => {
-  let out = street.trim();
-  // Strip optional leading postal code / country (e.g. "196084, Россия, ...")
-  out = out.replace(/^\d{6}\s*,\s*/, "");
-  out = out.replace(/^россия\s*,\s*/i, "");
-
-  const cityClean = city.trim();
-  if (cityClean) {
-    const cityRe = new RegExp(
-      `^(?:г\\.?\\s*)?${escapeRegExp(cityClean)}(?:\\s*,\\s*|\\s+)`,
-      "i",
-    );
-    out = out.replace(cityRe, "");
-  }
-  return out.replace(/^,\s*/, "").trim();
-};
-
-const parseHouseFromAddress = (
+/** City-format line1: city, street and house. Flat and entrance stay separate. */
+export const buildIikoCityAddressLine = (
   address: string,
   city: string,
-): { street: string; house: string } => {
+): string => {
   const cleaned = address.replace(/\s+/g, " ").trim();
-  if (!cleaned) return { street: "Адрес", house: "1" };
-
-  // «…, д. 12» / «… д 12к1» / «… д 46/1»
-  const houseMatch = cleaned.match(
-    /(?:,?\s*(?:д\.?|дом)\s*)(\d+[а-яА-Яa-zA-Z]?(?:[\/\-]\d+[а-яА-Яa-zA-Z]?)?)\s*$/i,
-  );
-  if (houseMatch?.[1]) {
-    const house = houseMatch[1];
-    const rawStreet = cleaned
-      .slice(0, houseMatch.index)
-      .replace(/[,\s]+$/g, "")
-      .trim();
-    const street = stripLeadingCityPrefix(rawStreet, city) || rawStreet || cleaned;
-    return {
-      street: street.slice(0, 60),
-      house: house.slice(0, 10),
-    };
-  }
-
-  const trailing = cleaned.match(/(\d+[а-яА-Яa-zA-Z]?(?:[\/\-]\d+)?)\s*$/);
-  if (trailing?.[1] && trailing.index != null && trailing.index > 0) {
-    const rawStreet = cleaned
-      .slice(0, trailing.index)
-      .replace(/[,\s]+$/g, "")
-      .trim();
-    const street = stripLeadingCityPrefix(rawStreet, city) || rawStreet || cleaned;
-    return {
-      street: street.slice(0, 60),
-      house: trailing[1].slice(0, 10),
-    };
-  }
-
-  const street = stripLeadingCityPrefix(cleaned, city) || cleaned;
-  return { street: street.slice(0, 60), house: "1" };
+  const cityClean = city.replace(/\s+/g, " ").trim();
+  if (!cleaned) return cityClean.slice(0, 250);
+  if (!cityClean) return cleaned.slice(0, 250);
+  const cityMentioned = new RegExp(escapeRegExp(cityClean), "i").test(cleaned);
+  const line = cityMentioned ? cleaned : `${cityClean}, ${cleaned}`;
+  return line.slice(0, 250);
 };
 
 const formatCompleteBefore = (date: Date): string => {
@@ -314,18 +274,11 @@ export const createIikoDeliveryOrder = async (
   }
 
   if (input.fulfillmentMode === "delivery") {
-    const { street, house } = parseHouseFromAddress(
-      input.deliveryAddress,
-      config.city,
-    );
+    const line1 = buildIikoCityAddressLine(input.deliveryAddress, config.city);
     const deliveryPoint: Record<string, unknown> = {
       address: {
-        type: "legacy",
-        street: {
-          name: street.slice(0, 60) || "Адрес",
-          city: config.city.slice(0, 60),
-        },
-        house: house.slice(0, 10) || "1",
+        type: "city",
+        line1: line1 || "Адрес",
         flat: input.deliveryApartment.slice(0, 100) || null,
         entrance: input.deliveryEntrance.slice(0, 10) || null,
         floor: input.deliveryFloor.slice(0, 10) || null,
