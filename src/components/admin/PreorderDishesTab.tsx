@@ -35,7 +35,6 @@ interface DishDraft {
   weight: string;
   price: string;
   landingSortOrder: number;
-  showInMenu: boolean;
   isPreorder: boolean;
 }
 
@@ -111,7 +110,6 @@ export const PreorderDishesTab = ({
       weight: "",
       price: "",
       landingSortOrder: tagged.length,
-      showInMenu: true,
       isPreorder: true,
     });
     setModalOpen(true);
@@ -129,7 +127,6 @@ export const PreorderDishesTab = ({
       weight: item.weight,
       price: item.price,
       landingSortOrder: item.landingSortOrder,
-      showInMenu: item.showInMenu,
       isPreorder: item.isPreorder,
     });
     setModalOpen(true);
@@ -147,7 +144,6 @@ export const PreorderDishesTab = ({
             weight: item.weight || prev.weight,
             price: item.price || prev.price,
             guestsLabel: item.guestsLabel || prev.guestsLabel,
-            showInMenu: item.showInMenu,
           }
         : prev,
     );
@@ -185,7 +181,6 @@ export const PreorderDishesTab = ({
       weight: draft.weight,
       price: draft.price,
       landingSortOrder: draft.landingSortOrder,
-      showInMenu: draft.showInMenu,
       isPreorder: draft.isPreorder,
     });
     setSaving(false);
@@ -364,16 +359,7 @@ export const PreorderDishesTab = ({
                       </div>
                     </div>
 
-                    <div className="mt-3 flex items-center justify-between border-t border-ink/8 pt-2.5">
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                          item.showInMenu
-                            ? "bg-olive/12 text-olive"
-                            : "bg-clay/12 text-clay-deep"
-                        }`}
-                      >
-                        {item.showInMenu ? "И в /menu" : "Только /sbudetsa"}
-                      </span>
+                    <div className="mt-3 flex items-center justify-end border-t border-ink/8 pt-2.5">
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
@@ -581,17 +567,6 @@ export const PreorderDishesTab = ({
                     className="h-4 w-4 accent-clay"
                   />
                   Предзаказ (отдельная корзина)
-                </label>
-                <label className="inline-flex cursor-pointer items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={draft.showInMenu}
-                    onChange={(e) =>
-                      setDraft({ ...draft, showInMenu: e.target.checked })
-                    }
-                    className="h-4 w-4 accent-clay"
-                  />
-                  Показывать также в основном /menu
                 </label>
               </div>
             </div>

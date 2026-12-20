@@ -228,7 +228,7 @@ export const AdminIikoMenuPanel = ({
         showInUpsell: Boolean(item.showInUpsell),
         upsellSortOrder: item.upsellSortOrder || 0,
         landings: item.landings || "",
-        showInMenu: item.showInMenu !== false,
+        showInMenu: true,
         guestsLabel: item.guestsLabel || "",
         landingCategory: item.landingCategory || "",
         landingSortOrder: item.landingSortOrder || 0,
@@ -304,7 +304,7 @@ export const AdminIikoMenuPanel = ({
         showInUpsell: edit.draft.showInUpsell,
         upsellSortOrder: edit.draft.upsellSortOrder,
         landings: edit.draft.landings,
-        showInMenu: edit.draft.showInMenu,
+        showInMenu: true,
         guestsLabel: edit.draft.guestsLabel,
         landingCategory: edit.draft.landingCategory,
         landingSortOrder: edit.draft.landingSortOrder,
@@ -941,15 +941,6 @@ export const AdminIikoMenuPanel = ({
                 Лендинг и предзаказ (/sbudetsa)
               </p>
               <div className="grid gap-3 sm:grid-cols-2">
-                <ToggleField
-                  label="Показывать в основном меню"
-                  checked={edit.draft.showInMenu !== false}
-                  onChange={(v) =>
-                    patchDraft((row) => {
-                      row.showInMenu = v;
-                    })
-                  }
-                />
                 <ToggleField
                   label="Предзаказ (нельзя смешивать в корзине)"
                   checked={Boolean(edit.draft.isPreorder)}

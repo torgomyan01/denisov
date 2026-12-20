@@ -88,7 +88,7 @@ const mergeItem = (
     showInUpsell: override ? override.showInUpsell : false,
     upsellSortOrder: override ? override.upsellSortOrder : 0,
     landings: override ? override.landings : "",
-    showInMenu: override ? override.showInMenu : true,
+    showInMenu: true,
     guestsLabel: override ? override.guestsLabel : "",
     landingCategory: override ? override.landingCategory : "",
     landingSortOrder: override ? override.landingSortOrder : 0,

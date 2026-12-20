@@ -444,7 +444,6 @@ export interface SbudetsaCatalogItem {
   weight: string;
   image: string;
   landings: string;
-  showInMenu: boolean;
   guestsLabel: string;
   landingCategory: string;
   landingSortOrder: number;
@@ -469,7 +468,6 @@ const mapCatalogItem = (
   weight: sbudetsaDisplayWeight(item),
   image: item.image,
   landings: item.landings,
-  showInMenu: item.showInMenu,
   guestsLabel: item.guestsLabel,
   landingCategory: item.landingCategory,
   landingSortOrder: item.landingSortOrder,
@@ -512,7 +510,6 @@ const sbudetsaDishSchema = z.object({
   weight: z.string().trim().max(64).default(""),
   price: z.string().trim().max(64).default(""),
   landingSortOrder: z.number().int().min(0).max(9999).default(0),
-  showInMenu: z.boolean().default(false),
   isPreorder: z.boolean().default(true),
 });
 
@@ -553,7 +550,7 @@ export const saveSbudetsaDishAction = async (
         landingWeight: d.weight,
         landingPrice: d.price,
         landingSortOrder: d.landingSortOrder,
-        showInMenu: d.showInMenu,
+        showInMenu: true,
         isPreorder: d.isPreorder,
       },
       update: {
@@ -563,7 +560,7 @@ export const saveSbudetsaDishAction = async (
         landingWeight: d.weight,
         landingPrice: d.price,
         landingSortOrder: d.landingSortOrder,
-        showInMenu: d.showInMenu,
+        showInMenu: true,
         isPreorder: d.isPreorder,
       },
     });
