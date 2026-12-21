@@ -1,5 +1,6 @@
 import { syncCartAfterAuthAction } from "@/actions/customer-cart";
 import { coalesceGuestCarts } from "@/lib/customer-cart";
+import { MIN_CART_UTENSILS } from "@/lib/customer-cart-schema";
 import type { AppDispatch, AppStore } from "@/store";
 import {
   cartSnapshot,
@@ -15,7 +16,7 @@ let mergeInFlight: Promise<PersistedCart | null> | null = null;
 
 const emptyGuest = (): PersistedCart => ({
   items: [],
-  utensils: 0,
+  utensils: MIN_CART_UTENSILS,
   comment: "",
   fulfillmentMode: "pickup",
   pickupPointId: null,

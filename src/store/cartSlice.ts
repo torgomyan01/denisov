@@ -10,6 +10,11 @@ import {
 } from "@/lib/cart-stock";
 import type { PreorderServingMode } from "@/lib/preorder";
 import { buildCartLineKey } from "@/lib/menu-modifiers";
+import {
+  MAX_CART_UTENSILS,
+  MIN_CART_UTENSILS,
+  clampCartUtensils,
+} from "@/lib/customer-cart-schema";
 
 export type CartModifier = {
   groupId: string;
@@ -128,7 +133,7 @@ export const cartItemCount = (items: CartLine[]): number =>
 
 const emptyPersisted = (): PersistedCart => ({
   items: [],
-  utensils: 0,
+  utensils: MIN_CART_UTENSILS,
   comment: "",
   fulfillmentMode: "pickup",
   pickupPointId: null,
@@ -232,7 +237,8 @@ export const loadPersistedCart = (): PersistedCart => {
           .map(normalizeLine)
           .filter((row): row is CartLine => Boolean(row))
       : [];
-    const utensilsRaw = typeof data.utensils === "number" ? data.utensils : 0;
+    const utensilsRaw =
+      typeof data.utensils === "number" ? data.utensils : MIN_CART_UTENSILS;
     const comment = typeof data.comment === "string" ? data.comment : "";
     const deliveryAddress =
       typeof data.deliveryAddress === "string" ? data.deliveryAddress : "";
@@ -249,7 +255,7 @@ export const loadPersistedCart = (): PersistedCart => {
 
     return {
       items,
-      utensils: Math.max(0, Math.min(20, Math.round(utensilsRaw))),
+      utensils: clampCartUtensils(utensilsRaw),
       comment: comment.slice(0, 500),
       fulfillmentMode: normalizeMode(data.fulfillmentMode),
       pickupPointId,
@@ -347,7 +353,7 @@ export const clearPersistedCart = (): void => {
 
 const initialState: CartState = {
   items: [],
-  utensils: 0,
+  utensils: MIN_CART_UTENSILS,
   comment: "",
   commentOpen: false,
   fulfillmentMode: "pickup",
@@ -372,7 +378,7 @@ const cartSlice = createSlice({
   reducers: {
     hydrateCart(state, action: PayloadAction<PersistedCart>) {
       state.items = action.payload.items;
-      state.utensils = action.payload.utensils;
+      state.utensils = clampCartUtensils(action.payload.utensils);
       state.comment = action.payload.comment;
       state.fulfillmentMode = action.payload.fulfillmentMode;
       state.pickupPointId = action.payload.pickupPointId;
@@ -569,7 +575,7 @@ const cartSlice = createSlice({
     /** Clears line items / extras; keeps pickup / delivery choice until the user changes it. */
     clearCart(state) {
       state.items = [];
-      state.utensils = 0;
+      state.utensils = MIN_CART_UTENSILS;
       state.comment = "";
       state.commentOpen = false;
       state.timeMode = "asap";
@@ -577,15 +583,15 @@ const cartSlice = createSlice({
       persistCart(state);
     },
     setUtensils(state, action: PayloadAction<number>) {
-      state.utensils = Math.max(0, Math.min(20, Math.round(action.payload)));
+      state.utensils = clampCartUtensils(action.payload);
       persistCart(state);
     },
     incrementUtensils(state) {
-      state.utensils = Math.min(20, state.utensils + 1);
+      state.utensils = Math.min(MAX_CART_UTENSILS, state.utensils + 1);
       persistCart(state);
     },
     decrementUtensils(state) {
-      state.utensils = Math.max(0, state.utensils - 1);
+      state.utensils = Math.max(MIN_CART_UTENSILS, state.utensils - 1);
       persistCart(state);
     },
     setComment(state, action: PayloadAction<string>) {

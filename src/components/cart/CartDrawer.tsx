@@ -1153,6 +1153,7 @@ export const CartDrawer = ({
                         type="button"
                         className={qtyButton}
                         aria-label="Меньше приборов"
+                        disabled={utensils <= 1}
                         onClick={() => dispatch(decrementUtensils())}
                       >
                         −

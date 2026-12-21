@@ -8,6 +8,7 @@ import {
   clearCartItemsKeepingFulfillment,
   saveCustomerCart,
 } from "@/lib/customer-cart";
+import { clampCartUtensils } from "@/lib/customer-cart-schema";
 import {
   deleteOrderSchema,
   placeOrderSchema,
@@ -631,7 +632,7 @@ export const placeOrderAction = async (
           paymentMethod: isPrepaid ? "sber" : "on_receipt",
           totalRub,
           deliveryFeeRub,
-          utensils: cart.utensils,
+          utensils: clampCartUtensils(cart.utensils),
           comment: orderComment,
           pickupPointId: cart.pickupPointId,
           pickupPointName,

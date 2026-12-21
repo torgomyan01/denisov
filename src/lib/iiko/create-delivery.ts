@@ -404,7 +404,7 @@ export const createIikoDeliveryOrder = async (
       name: (input.customerName || "Гость").slice(0, 60),
     },
     guests: {
-      count: Math.max(0, Math.min(99, Math.round(input.utensils) || 0)),
+      count: Math.max(1, Math.min(99, Math.round(input.utensils) || 1)),
     },
     items,
     sourceKey: config.sourceKey.slice(0, 100) || null,

@@ -4,6 +4,10 @@ import type {
 } from "@/lib/cart-fulfillment";
 import type { PreorderServingMode } from "@/lib/preorder";
 import { buildCartLineKey } from "@/lib/menu-modifiers";
+import {
+  MIN_CART_UTENSILS,
+  clampCartUtensils,
+} from "@/lib/customer-cart-schema";
 import { prisma } from "@/lib/prisma";
 import type { CartLine, CartModifier, PersistedCart } from "@/store/cartSlice";
 
@@ -12,7 +16,7 @@ const normalizeServingMode = (value: unknown): PreorderServingMode =>
 
 export const emptyCustomerCart = (): PersistedCart => ({
   items: [],
-  utensils: 0,
+  utensils: MIN_CART_UTENSILS,
   comment: "",
   fulfillmentMode: "pickup",
   pickupPointId: null,
@@ -30,7 +34,7 @@ export const clearCartItemsKeepingFulfillment = (
 ): PersistedCart => ({
   ...cart,
   items: [],
-  utensils: 0,
+  utensils: MIN_CART_UTENSILS,
   comment: "",
   timeMode: "asap",
   scheduledAt: null,
@@ -89,7 +93,7 @@ const toPersisted = (row: {
     isPreorder?: boolean;
   }>;
 }): PersistedCart => ({
-  utensils: Math.max(0, Math.min(20, row.utensils)),
+  utensils: clampCartUtensils(row.utensils),
   comment: row.comment.slice(0, 500),
   fulfillmentMode: row.fulfillmentMode === "delivery" ? "delivery" : "pickup",
   pickupPointId: row.pickupPointId,
@@ -172,7 +176,7 @@ export const saveCustomerCart = async (
   });
 
   const meta = {
-    utensils: Math.max(0, Math.min(20, Math.round(cart.utensils))),
+    utensils: clampCartUtensils(cart.utensils),
     comment: cart.comment.slice(0, 500),
     fulfillmentMode:
       cart.fulfillmentMode === "delivery"

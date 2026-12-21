@@ -1,5 +1,15 @@
 import { z } from "zod";
 
+export const MIN_CART_UTENSILS = 1;
+export const MAX_CART_UTENSILS = 20;
+
+/** Cutlery count sent with the order. iiko rejects a guest count below 1. */
+export const clampCartUtensils = (value: number): number => {
+  const rounded = Math.round(value);
+  if (!Number.isFinite(rounded)) return MIN_CART_UTENSILS;
+  return Math.max(MIN_CART_UTENSILS, Math.min(MAX_CART_UTENSILS, rounded));
+};
+
 const cartModifierSchema = z.object({
   groupId: z.string().min(1).max(64),
   groupName: z.string().max(255).default(""),
@@ -38,7 +48,12 @@ const cartLineSchema = z
 
 export const persistedCartSchema = z.object({
   items: z.array(cartLineSchema).max(100),
-  utensils: z.number().int().min(0).max(20),
+  utensils: z
+    .number()
+    .int()
+    .min(0)
+    .max(MAX_CART_UTENSILS)
+    .transform((value) => clampCartUtensils(value)),
   comment: z.string().max(500),
   fulfillmentMode: z.enum(["pickup", "delivery"]),
   pickupPointId: z.string().max(64).nullable(),
