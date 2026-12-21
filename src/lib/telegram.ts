@@ -127,6 +127,7 @@ const formatOrderWhen = (order: OrderPublic): string => {
         month: "short",
         hour: "2-digit",
         minute: "2-digit",
+        timeZone: "Europe/Moscow",
       });
     } catch {
       return order.scheduledAt;

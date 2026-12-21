@@ -26,13 +26,22 @@ import {
   calcDeliveryTotals,
   isPointInDeliveryZone,
 } from "@/lib/delivery-pricing";
-import { isCafeOpenNow } from "@/lib/cart-fulfillment";
+import {
+  STALE_PICKUP_TIME_ERROR,
+  isCafeOpenNow,
+  isScheduledPickupAvailable,
+} from "@/lib/cart-fulfillment";
+import {
+  categoryUnavailableMessage,
+  isCategoryAvailableNow,
+} from "@/lib/delivery-availability";
 import { getPreorderSlotAvailability } from "@/actions/preorder";
 import {
   computePrepaymentRub,
   formatSlotLabel,
   getPreorderDeliveryBlockReason,
   isPreorderOpen,
+  preorderSlotCompleteBefore,
   parsePreorderSetItems,
   type PreorderServingMode,
 } from "@/lib/preorder";
@@ -42,12 +51,18 @@ import { isIikoConfigured } from "@/lib/iiko/config";
 import { autoRetryFailedIikoCreations } from "@/lib/iiko/auto-retry-create";
 import {
   createIikoDeliveryOrderReliable,
+  iikoModifiersFromStoredJson,
+  iikoPayableRub,
   isIikoProductId,
   syncIikoOnlinePaymentComment,
   syncIikoPaidOnline,
   type IikoCreateModifier,
 } from "@/lib/iiko/create-delivery";
 import { loadIikoDefaultModifiersByProductId } from "@/lib/iiko/catalog-cache";
+import {
+  cartModifiersIssue,
+  cartUnitPriceWithModifiers,
+} from "@/lib/menu-modifiers";
 import { syncOpenOrdersFromIiko } from "@/lib/iiko/sync-status";
 import { prisma } from "@/lib/prisma";
 import { sberRefundOrReverseOrder, sberRegisterOrder } from "@/lib/sber/client";
@@ -114,6 +129,7 @@ export const placeOrderAction = async (
     let preorderMeta: {
       slotId: string;
       slotLabel: string;
+      completeBefore: Date;
       servingMode: PreorderServingMode;
       prepaymentPercent: number;
       utmSource: string;
@@ -148,9 +164,17 @@ export const placeOrderAction = async (
           error: "Выбранный интервал недоступен — выберите другое время",
         };
       }
+      const completeBefore = preorderSlotCompleteBefore(chosenSlot);
+      if (!completeBefore) {
+        return {
+          success: false,
+          error: "Выбранный интервал недоступен — выберите другое время",
+        };
+      }
       preorderMeta = {
         slotId: chosenSlot.id,
         slotLabel: formatSlotLabel(chosenSlot),
+        completeBefore,
         servingMode: preorder.servingMode,
         prepaymentPercent: preSettings.prepaymentPercent,
         utmSource: preorder.utmSource || "",
@@ -193,10 +217,10 @@ export const placeOrderAction = async (
     }
 
     const door = {
-      apartment: (deliveryDetails?.apartment ?? "").slice(0, 64),
-      entrance: (deliveryDetails?.entrance ?? "").slice(0, 64),
-      floor: (deliveryDetails?.floor ?? "").slice(0, 32),
-      intercom: (deliveryDetails?.intercom ?? "").slice(0, 64),
+      apartment: (deliveryDetails?.apartment ?? "").slice(0, 10),
+      entrance: (deliveryDetails?.entrance ?? "").slice(0, 10),
+      floor: (deliveryDetails?.floor ?? "").slice(0, 10),
+      intercom: (deliveryDetails?.intercom ?? "").slice(0, 10),
       courierComment: (deliveryDetails?.courierComment ?? "").slice(0, 500),
     };
 
@@ -219,6 +243,19 @@ export const placeOrderAction = async (
       return {
         success: false,
         error: "Кафе сейчас закрыто — выберите время получения",
+      };
+    }
+
+    if (
+      !preorderMeta &&
+      cart.timeMode === "scheduled" &&
+      !isScheduledPickupAvailable(cart.scheduledAt, site.contacts.hours)
+    ) {
+      return {
+        success: false,
+        error: cart.scheduledAt
+          ? STALE_PICKUP_TIME_ERROR
+          : "Выберите время получения",
       };
     }
 
@@ -277,6 +314,13 @@ export const placeOrderAction = async (
           .map((item) => [item.id, item] as const),
       ),
     );
+    const categoryByItemId = new Map(
+      (site.menu.categories || []).flatMap((category) =>
+        (category.items || [])
+          .filter((item) => item?.id)
+          .map((item) => [item.id, category] as const),
+      ),
+    );
 
     // Preorder sets live in our DB (cuid), not in the iiko catalog — resolve them separately.
     const unresolvedIds = [
@@ -307,6 +351,13 @@ export const placeOrderAction = async (
     for (const line of cart.items) {
       const menuItem = menuById.get(line.id);
       if (menuItem) {
+        const category = categoryByItemId.get(line.id);
+        if (!preorderMeta && category && !isCategoryAvailableNow(category)) {
+          return {
+            success: false,
+            error: `«${menuItem.name}»: ${categoryUnavailableMessage(category)}`,
+          };
+        }
         if (menuItem.inStock === false || menuItem.stockQty === 0) {
           return {
             success: false,
@@ -430,6 +481,42 @@ export const placeOrderAction = async (
       };
     });
 
+    const menuItemById = new Map(
+      site.menu.categories.flatMap((category) =>
+        category.items.map((item) => [item.id, item] as const),
+      ),
+    );
+    for (const line of itemsData) {
+      if (line.isPreorderSet) continue;
+      const menuItem = menuItemById.get(line.productId);
+      if (!menuItem) continue;
+      const modifiers = line.modifiers.map((mod) => {
+        const group = (menuItem.modifierGroups || []).find(
+          (row) => row.id === mod.groupId,
+        );
+        const option = group?.options.find(
+          (row) => row.productId === mod.productId,
+        );
+        return {
+          ...mod,
+          price: option?.price ?? 0,
+        };
+      });
+      const modifierIssue = cartModifiersIssue(
+        menuItem.name,
+        menuItem.modifierGroups || [],
+        modifiers,
+      );
+      if (modifierIssue) {
+        return { success: false, error: modifierIssue };
+      }
+      const price = cartUnitPriceWithModifiers(menuItem.price, modifiers);
+      line.modifiers = modifiers;
+      line.price = price.slice(0, 64);
+      line.lineTotalRub = rubFromPriceString(price, line.qty);
+      line.modifiersJson = JSON.stringify(modifiers).slice(0, 2000);
+    }
+
     const iikoEnabled = isIikoConfigured();
     if (iikoEnabled) {
       for (const line of itemsData) {
@@ -513,8 +600,9 @@ export const placeOrderAction = async (
     }
     const totalRub = totals.totalRub;
     const deliveryFeeRub = totals.deliveryFeeRub;
-    const scheduledAt =
-      cart.timeMode === "scheduled" && cart.scheduledAt
+    const scheduledAt = preorderMeta
+      ? preorderMeta.completeBefore
+      : cart.timeMode === "scheduled" && cart.scheduledAt
         ? new Date(cart.scheduledAt)
         : null;
     const now = new Date();
@@ -556,7 +644,7 @@ export const placeOrderAction = async (
           deliveryCourierComment: door.courierComment,
           deliveryLat: cart.deliveryLat,
           deliveryLng: cart.deliveryLng,
-          timeMode: cart.timeMode,
+          timeMode: preorderMeta ? "scheduled" : cart.timeMode,
           scheduledAt:
             scheduledAt && !Number.isNaN(scheduledAt.getTime())
               ? scheduledAt
@@ -689,6 +777,10 @@ export const placeOrderAction = async (
       const defaultModifiersByProduct =
         await loadIikoDefaultModifiersByProductId();
       const iikoResult = await createIikoDeliveryOrderReliable({
+        iikoOrderId:
+          order.iikoOrderId && order.iikoCreationStatus !== "Error"
+            ? order.iikoOrderId
+            : undefined,
         orderNumber: order.number,
         customerName: order.customerName,
         customerPhone: order.customerPhone,
@@ -711,14 +803,8 @@ export const placeOrderAction = async (
         deliveryLat: order.deliveryLat,
         deliveryLng: order.deliveryLng,
         items: resolved.lines.map((line) => {
-          const source = itemsData.find((row) => row.productId === line.productId);
-          const fromCart: IikoCreateModifier[] = (source?.modifiers || []).map(
-            (mod) => ({
-              productId: mod.productId,
-              productGroupId: mod.groupId,
-              amount: mod.amount,
-              name: mod.name,
-            }),
+          const fromCart: IikoCreateModifier[] = iikoModifiersFromStoredJson(
+            line.modifiersJson,
           );
           const defaults = defaultModifiersByProduct.get(line.productId) || [];
           const fallback: IikoCreateModifier[] = defaults.map((mod) => ({
@@ -940,7 +1026,7 @@ export const retryIikoOrderSyncAction = async (
       ) {
         const paidSync = await syncIikoPaidOnline({
           iikoOrderId: existing.iikoOrderId,
-          sumRub: existing.totalRub,
+          sumRub: iikoPayableRub(existing.totalRub, existing.deliveryFeeRub),
           comment: existing.comment,
           utensils: existing.utensils,
           fulfillmentMode: existing.fulfillmentMode,
@@ -1000,41 +1086,11 @@ export const retryIikoOrderSyncAction = async (
 
     const defaultModifiersByProduct =
       await loadIikoDefaultModifiersByProductId();
-    const parseStoredModifiers = (
-      raw: string | null | undefined,
-    ): IikoCreateModifier[] => {
-      if (!raw?.trim()) return [];
-      try {
-        const parsed: unknown = JSON.parse(raw);
-        if (!Array.isArray(parsed)) return [];
-        const out: IikoCreateModifier[] = [];
-        for (const row of parsed) {
-          if (!row || typeof row !== "object") continue;
-          const r = row as Record<string, unknown>;
-          const productId = typeof r.productId === "string" ? r.productId : "";
-          const groupId =
-            typeof r.groupId === "string"
-              ? r.groupId
-              : typeof r.productGroupId === "string"
-                ? r.productGroupId
-                : "";
-          if (!productId || !groupId) continue;
-          out.push({
-            productId,
-            productGroupId: groupId,
-            amount:
-              typeof r.amount === "number" && Number.isFinite(r.amount)
-                ? Math.max(1, Math.round(r.amount))
-                : 1,
-            name: typeof r.name === "string" ? r.name : "",
-          });
-        }
-        return out;
-      } catch {
-        return [];
-      }
-    };
     const iikoResult = await createIikoDeliveryOrderReliable({
+      iikoOrderId:
+        existing.iikoOrderId && existing.iikoCreationStatus !== "Error"
+          ? existing.iikoOrderId
+          : undefined,
       orderNumber: existing.number,
       customerName: existing.customerName,
       customerPhone: existing.customerPhone,
@@ -1060,8 +1116,8 @@ export const retryIikoOrderSyncAction = async (
       deliveryCourierComment: existing.deliveryCourierComment,
       deliveryLat: existing.deliveryLat,
       deliveryLng: existing.deliveryLng,
-      items: resolved.lines.map((line) => {
-        const stored = parseStoredModifiers(line.modifiersJson);
+        items: resolved.lines.map((line) => {
+        const stored = iikoModifiersFromStoredJson(line.modifiersJson);
         const defaults = defaultModifiersByProduct.get(line.productId) || [];
         const fallback: IikoCreateModifier[] = defaults.map((mod) => ({
           productId: mod.productId,

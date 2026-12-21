@@ -28,10 +28,10 @@ export const deliveryDetailsSchema = z.object({
     .string()
     .trim()
     .min(1, "Укажите квартиру или офис")
-    .max(64),
-  entrance: optionalDoorField(64),
-  floor: optionalDoorField(32),
-  intercom: optionalDoorField(64),
+    .max(10, "Квартира или офис — не больше 10 символов"),
+  entrance: optionalDoorField(10),
+  floor: optionalDoorField(10),
+  intercom: optionalDoorField(10),
   courierComment: optionalDoorField(500),
 });
 

@@ -1,7 +1,13 @@
 import { randomUUID } from "crypto";
 import { getIikoConfig, isIikoConfigured, type IikoConfig } from "@/lib/iiko/config";
 import { IikoApiError, iikoRequest } from "@/lib/iiko/client";
+import {
+  loadIikoCreateLookups,
+  loadIikoExternalMenuId,
+} from "@/lib/iiko/catalog-cache";
+import { isIikoSimpleModifierGroupId } from "@/lib/iiko/menu";
 import { fetchIikoDeliveriesByIds } from "@/lib/iiko/sync-status";
+import { formatCafeDateTimeForIiko } from "@/lib/cafe-time";
 import { rubFromPriceString } from "@/lib/orders";
 
 const sleep = (ms: number): Promise<void> =>
@@ -65,6 +71,8 @@ export type IikoCreateLine = {
   iikoProductId: string;
   price: string;
   qty: number;
+  /** iiko size UUID when the dish has a size scale. */
+  productSizeId?: string;
   /** Required / selected modifiers (productGroupId + child productId). */
   modifiers?: IikoCreateModifier[];
 };
@@ -93,6 +101,8 @@ export type IikoCreateOrderInput = {
   deliveryLat: number | null;
   deliveryLng: number | null;
   items: IikoCreateLine[];
+  /** Stable iiko order UUID. Reused while creation is still in progress. */
+  iikoOrderId?: string;
 };
 
 export type IikoCreateOrderResult =
@@ -153,14 +163,10 @@ export const buildIikoCityAddressLine = (
   return line.slice(0, 250);
 };
 
-const formatCompleteBefore = (date: Date): string => {
-  const pad = (n: number, len = 2) => String(n).padStart(len, "0");
-  return (
-    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ` +
-    `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.` +
-    `${pad(date.getMilliseconds(), 3)}`
-  );
-};
+const formatCompleteBefore = (date: Date): string =>
+  formatCafeDateTimeForIiko(date);
+
+const SCHEDULE_MIN_AHEAD_MS = 60_000;
 
 export const buildIikoOrderComment = (input: {
   comment: string;
@@ -169,12 +175,16 @@ export const buildIikoOrderComment = (input: {
   paymentStatus: "pending" | "paid" | "failed" | "refunded";
   paymentMethod?: string;
   deliveryCourierComment?: string;
+  deliveryFeeRub?: number;
 }): string => {
   const parts: string[] = [];
   if (input.comment.trim()) parts.push(input.comment.trim());
   if (input.utensils > 0) parts.push(`Приборы: ${input.utensils}`);
   if (input.fulfillmentMode === "pickup") {
     parts.push("Самовывоз (сайт Денисов)");
+  }
+  if ((input.deliveryFeeRub ?? 0) > 0) {
+    parts.push(`Доставка: ${Math.round(input.deliveryFeeRub ?? 0)} ₽`);
   }
   if (input.paymentStatus === "paid") {
     parts.push("Оплата: онлайн");
@@ -193,7 +203,97 @@ export const buildIikoOrderComment = (input: {
 };
 
 const buildComment = (input: IikoCreateOrderInput): string =>
-  buildIikoOrderComment(input);
+  buildIikoOrderComment({
+    ...input,
+    deliveryFeeRub: input.deliveryFeeRub,
+  });
+
+const IIKO_ADDRESS_FIELD_MAX = 10;
+const IIKO_PHONE_MAX = 40;
+const TRANSPORT_TO_FRONT_TIMEOUT_SEC = 60;
+
+const clipAddressField = (
+  value: string,
+): { value: string | null; overflow: string } => {
+  const trimmed = value.trim();
+  if (!trimmed) return { value: null, overflow: "" };
+  if (trimmed.length <= IIKO_ADDRESS_FIELD_MAX) {
+    return { value: trimmed, overflow: "" };
+  }
+  return {
+    value: trimmed.slice(0, IIKO_ADDRESS_FIELD_MAX),
+    overflow: trimmed,
+  };
+};
+
+type CommandStatusResponse = {
+  state?: string;
+  errorReason?: string | null;
+  exception?: { message?: string; description?: string } | string | null;
+};
+
+/**
+ * POS does not add a delivery service (`addDeliveryServiceCost: false`) and the
+ * menu has no delivery product. Pay only the dish total; the site fee stays in the comment.
+ */
+export const iikoPayableRub = (
+  totalRub: number,
+  deliveryFeeRub: number,
+): number =>
+  Math.max(0, Math.round(totalRub) - Math.max(0, Math.round(deliveryFeeRub)));
+
+/** Website payment type «Сайт»: external processing, receipt is issued outside iikoFront. */
+const buildExternalPayment = (
+  sumRub: number,
+  config: IikoConfig,
+): Record<string, unknown> => ({
+  paymentTypeKind: config.paymentTypeKind || "Card",
+  sum: Math.round(sumRub),
+  paymentTypeId: config.paymentTypeId,
+  isProcessedExternally: true,
+  isFiscalizedExternally: false,
+});
+
+export const iikoModifiersFromStoredJson = (
+  raw: string | null | undefined,
+): IikoCreateModifier[] => {
+  if (!raw?.trim()) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const out: IikoCreateModifier[] = [];
+    for (const row of parsed) {
+      if (!row || typeof row !== "object") continue;
+      const item = row as Record<string, unknown>;
+      const productId = String(item.productId || "").trim();
+      const productGroupId = String(
+        item.groupId || item.productGroupId || "",
+      ).trim();
+      if (!productId) continue;
+      out.push({
+        productId,
+        productGroupId,
+        amount: Math.max(1, Math.min(99, Math.round(Number(item.amount) || 1))),
+        name: String(item.name || ""),
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+};
+
+const commandErrorText = (response: CommandStatusResponse): string => {
+  if (typeof response.exception === "string" && response.exception.trim()) {
+    return response.exception.trim();
+  }
+  if (response.exception && typeof response.exception === "object") {
+    const nested =
+      response.exception.message || response.exception.description || "";
+    if (nested.trim()) return nested.trim();
+  }
+  return String(response.errorReason || "").trim();
+};
 
 type CreateDeliveryResponse = {
   correlationId?: string;
@@ -226,67 +326,123 @@ export const createIikoDeliveryOrder = async (
     }
   }
 
-  const orderId = randomUUID();
+  const orderId =
+    input.iikoOrderId && isIikoProductId(input.iikoOrderId)
+      ? input.iikoOrderId.trim()
+      : randomUUID();
   const orderServiceType =
     input.fulfillmentMode === "delivery" ? "DeliveryByCourier" : "DeliveryByClient";
+  const lookups = await loadIikoCreateLookups();
+  const menuId = await loadIikoExternalMenuId();
 
   const items = input.items.map((line) => {
-    const unitRub = rubFromPriceString(line.price, 1);
+    const lookup = lookups.get(line.iikoProductId.trim());
+    const chargedUnit = rubFromPriceString(line.price, 1);
     const modifiers = (line.modifiers || [])
-      .filter(
-        (mod) =>
-          isIikoProductId(mod.productId) &&
-          isIikoProductId(mod.productGroupId) &&
-          mod.amount > 0,
-      )
-      .map((mod) => ({
-        productId: mod.productId.trim(),
-        productGroupId: mod.productGroupId.trim(),
-        amount: mod.amount,
-      }));
+      .filter((mod) => isIikoProductId(mod.productId) && mod.amount > 0)
+      .map((mod) => {
+        const groupId = mod.productGroupId.trim();
+        const amount = Math.max(1, Math.min(99, Math.round(mod.amount)));
+        const catalogPrice =
+          lookup?.modifierPriceByKey.get(`${groupId}:${mod.productId.trim()}`) ??
+          lookup?.modifierPriceByKey.get(mod.productId.trim());
+        const payload: Record<string, unknown> = {
+          productId: mod.productId.trim(),
+          amount,
+        };
+        // Omit price when the catalog has none: a sent 0 would lock the POS price at zero.
+        if (typeof catalogPrice === "number" && Number.isFinite(catalogPrice)) {
+          payload.price = catalogPrice;
+        }
+        if (groupId && isIikoProductId(groupId) && !isIikoSimpleModifierGroupId(groupId)) {
+          payload.productGroupId = groupId;
+        }
+        return payload;
+      });
+    const modifierExtra = modifiers.reduce((sum, mod) => {
+      const price = typeof mod.price === "number" ? mod.price : 0;
+      const amount = typeof mod.amount === "number" ? mod.amount : 1;
+      return sum + price * amount;
+    }, 0);
+    // line.price is the charged unit (dish + modifiers). iiko adds modifier prices on top.
+    const unitRub = Math.max(0, chargedUnit - modifierExtra);
+    const sizeId = (line.productSizeId || lookup?.productSizeId || "").trim();
 
     return {
       type: "Product" as const,
       productId: line.iikoProductId.trim(),
-      amount: line.qty,
+      amount: Math.max(1, Math.min(999, line.qty)),
       price: unitRub,
       positionId: randomUUID(),
+      ...(isIikoProductId(sizeId) ? { productSizeId: sizeId } : {}),
       ...(modifiers.length ? { modifiers } : {}),
     };
   });
 
   const orderBody: Record<string, unknown> = {
     id: orderId,
+    ...(menuId ? { menuId } : {}),
+    ...(config.priceCategoryId && isIikoProductId(config.priceCategoryId)
+      ? { priceCategoryId: config.priceCategoryId }
+      : {}),
     externalNumber: input.orderNumber.slice(0, 50),
-    phone,
+    phone: phone.slice(0, IIKO_PHONE_MAX),
     orderServiceType,
-    comment: buildComment(input) || null,
+    comment: (() => {
+      const base = buildComment(input);
+      const scheduledExpired =
+        input.timeMode === "scheduled" &&
+        input.scheduledAt &&
+        input.scheduledAt.getTime() <= Date.now() + SCHEDULE_MIN_AHEAD_MS;
+      const note = scheduledExpired
+        ? "Запрошенное время уже прошло — готовить как можно скорее"
+        : "";
+      return [base, note].filter(Boolean).join(". ").slice(0, 500) || null;
+    })(),
     customer: {
       type: "one-time",
       name: (input.customerName || "Гость").slice(0, 60),
+    },
+    guests: {
+      count: Math.max(0, Math.min(99, Math.round(input.utensils) || 0)),
     },
     items,
     sourceKey: config.sourceKey.slice(0, 100) || null,
   };
 
-  if (input.timeMode === "scheduled" && input.scheduledAt) {
+  if (
+    input.timeMode === "scheduled" &&
+    input.scheduledAt &&
+    input.scheduledAt.getTime() > Date.now() + SCHEDULE_MIN_AHEAD_MS
+  ) {
     orderBody.completeBefore = formatCompleteBefore(input.scheduledAt);
   }
 
   if (input.fulfillmentMode === "delivery") {
     const line1 = buildIikoCityAddressLine(input.deliveryAddress, config.city);
+    const flat = clipAddressField(input.deliveryApartment);
+    const entrance = clipAddressField(input.deliveryEntrance);
+    const floor = clipAddressField(input.deliveryFloor);
+    const doorphone = clipAddressField(input.deliveryIntercom);
+    const overflowNotes = [
+      flat.overflow ? `кв. ${flat.overflow}` : "",
+      entrance.overflow ? `подъезд ${entrance.overflow}` : "",
+      floor.overflow ? `этаж ${floor.overflow}` : "",
+      doorphone.overflow ? `домофон ${doorphone.overflow}` : "",
+    ].filter(Boolean);
     const deliveryPoint: Record<string, unknown> = {
       address: {
         type: "city",
         line1: line1 || "Адрес",
-        flat: input.deliveryApartment.slice(0, 100) || null,
-        entrance: input.deliveryEntrance.slice(0, 10) || null,
-        floor: input.deliveryFloor.slice(0, 10) || null,
-        doorphone: input.deliveryIntercom.slice(0, 10) || null,
+        flat: flat.value,
+        entrance: entrance.value,
+        floor: floor.value,
+        doorphone: doorphone.value,
       },
       comment: [
         input.deliveryAddress,
         input.deliveryCourierComment,
+        ...overflowNotes,
       ]
         .map((s) => s.trim())
         .filter(Boolean)
@@ -309,24 +465,42 @@ export const createIikoDeliveryOrder = async (
     orderBody.deliveryPoint = deliveryPoint;
   }
 
-  if (input.paymentStatus === "paid" && config.paymentTypeId && isIikoProductId(config.paymentTypeId)) {
-    orderBody.payments = [
-      {
-        paymentTypeKind: config.paymentTypeKind || "Card",
-        sum: input.totalRub,
-        paymentTypeId: config.paymentTypeId,
-        isProcessedExternally: true,
-      },
-    ];
+  const payableRub = iikoPayableRub(input.totalRub, input.deliveryFeeRub);
+  if (
+    input.paymentStatus === "paid" &&
+    payableRub > 0 &&
+    config.paymentTypeId &&
+    isIikoProductId(config.paymentTypeId)
+  ) {
+    orderBody.payments = [buildExternalPayment(payableRub, config)];
+    const siteUrl = (process.env.SITE_URL?.trim() || "https://cafedenisov.ru").replace(
+      /\/$/,
+      "",
+    );
+    const email = (input.customerEmail || "").trim();
+    orderBody.chequeAdditionalInfo = {
+      needReceipt: false,
+      isInternetPayment: true,
+      retailAddress: siteUrl.slice(0, 256),
+      settlementPlace: siteUrl.slice(0, 500),
+      ...(email.includes("@") ? { email: email.slice(0, 255) } : {}),
+      ...(phone.length >= 8 ? { phone: phone.slice(0, IIKO_PHONE_MAX) } : {}),
+    };
   }
 
   const requestBody: Record<string, unknown> = {
     organizationId: config.organizationId,
     order: orderBody,
   };
-  if (config.terminalGroupId && isIikoProductId(config.terminalGroupId)) {
+  const hasTerminal =
+    Boolean(config.terminalGroupId) && isIikoProductId(config.terminalGroupId);
+  if (hasTerminal) {
     requestBody.terminalGroupId = config.terminalGroupId;
   }
+  requestBody.createOrderSettings = {
+    transportToFrontTimeout: TRANSPORT_TO_FRONT_TIMEOUT_SEC,
+    checkStopList: hasTerminal,
+  };
 
   try {
     const response = await iikoRequest<CreateDeliveryResponse>(
@@ -371,14 +545,15 @@ export const createIikoDeliveryOrder = async (
 };
 
 /**
- * Poll deliveries/by_id until creation settles (Success | Error) or time runs out.
- * If still InProgress — return ok with InProgress (background sync will continue).
+ * Poll commands/status until creation settles (Success | Error) or time runs out.
+ * deliveries/by_id is only a fallback when correlationId is missing.
  */
 export const pollIikoCreationUntilSettled = async (
   iikoOrderId: string,
   options?: {
     maxMs?: number;
     intervalMs?: number;
+    correlationId?: string;
     config?: IikoConfig;
   },
 ): Promise<IikoCreateOrderResult> => {
@@ -388,6 +563,7 @@ export const pollIikoCreationUntilSettled = async (
   }
 
   const config = options?.config ?? getIikoConfig();
+  const correlationId = (options?.correlationId || "").trim();
   const maxMs = options?.maxMs ?? 18_000;
   const intervalMs = options?.intervalMs ?? 2_000;
   const started = Date.now();
@@ -395,6 +571,38 @@ export const pollIikoCreationUntilSettled = async (
   while (Date.now() - started < maxMs) {
     await sleep(intervalMs);
     try {
+      if (correlationId && isIikoProductId(correlationId)) {
+        const status = await iikoRequest<CommandStatusResponse>(
+          "/api/1/commands/status",
+          {
+            organizationId: config.organizationId,
+            correlationId,
+          },
+          config,
+        );
+        const state = String(status.state ?? "").trim();
+        if (state === "Success") {
+          return {
+            ok: true,
+            iikoOrderId: id,
+            correlationId,
+            creationStatus: "Success",
+          };
+        }
+        if (state === "Error") {
+          return {
+            ok: false,
+            error: (
+              commandErrorText(status) || "iiko вернул creationStatus=Error"
+            ).slice(0, 500),
+            iikoOrderId: id,
+            correlationId,
+            creationStatus: "Error",
+          };
+        }
+        continue;
+      }
+
       const rows = await fetchIikoDeliveriesByIds([id], config);
       const row = rows[0];
       if (!row) continue;
@@ -409,7 +617,7 @@ export const pollIikoCreationUntilSettled = async (
         return {
           ok: true,
           iikoOrderId: id,
-          correlationId: "",
+          correlationId,
           creationStatus: "Success",
         };
       }
@@ -419,12 +627,11 @@ export const pollIikoCreationUntilSettled = async (
           ok: false,
           error: (errMsg || "iiko вернул creationStatus=Error").slice(0, 500),
           iikoOrderId: id,
-          correlationId: "",
+          correlationId,
           creationStatus: "Error",
         };
       }
     } catch (error) {
-      // Keep polling through transient network blips.
       if (process.env.NODE_ENV === "development") {
         console.warn(
           "[iiko] creation poll:",
@@ -437,7 +644,7 @@ export const pollIikoCreationUntilSettled = async (
   return {
     ok: true,
     iikoOrderId: id,
-    correlationId: "",
+    correlationId,
     creationStatus: "InProgress",
   };
 };
@@ -462,22 +669,27 @@ export const createIikoDeliveryOrderReliable = async (
 ): Promise<IikoReliableCreateResult> => {
   const maxAttempts = Math.max(1, options?.maxAttempts ?? 2);
   const config = options?.config ?? getIikoConfig();
+  let orderId =
+    input.iikoOrderId && isIikoProductId(input.iikoOrderId)
+      ? input.iikoOrderId.trim()
+      : randomUUID();
   let last: IikoCreateOrderResult = {
     ok: false,
     error: "Не удалось создать заказ в iiko",
   };
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    last = await createIikoDeliveryOrder(input, config);
+    last = await createIikoDeliveryOrder({ ...input, iikoOrderId: orderId }, config);
 
     if (last.ok && last.creationStatus === "Success") {
       return { ...last, attempts: attempt };
     }
 
-    if (last.ok && last.iikoOrderId && last.creationStatus !== "Success") {
+    if (last.iikoOrderId && last.creationStatus !== "Success") {
       const polled = await pollIikoCreationUntilSettled(last.iikoOrderId, {
         maxMs: options?.pollMaxMs ?? 18_000,
         intervalMs: options?.pollIntervalMs ?? 2_000,
+        correlationId: last.correlationId || "",
         config,
       });
 
@@ -485,7 +697,7 @@ export const createIikoDeliveryOrderReliable = async (
         return {
           ok: true,
           iikoOrderId: polled.iikoOrderId,
-          correlationId: last.correlationId || polled.correlationId,
+          correlationId: last.correlationId || polled.correlationId || "",
           creationStatus: "Success",
           attempts: attempt,
         };
@@ -503,8 +715,8 @@ export const createIikoDeliveryOrderReliable = async (
         // Not settled yet — keep InProgress; background auto-retry may help later.
         return {
           ok: true,
-          iikoOrderId: last.iikoOrderId,
-          correlationId: last.correlationId,
+          iikoOrderId: last.iikoOrderId || orderId,
+          correlationId: last.correlationId || polled.correlationId || "",
           creationStatus: "InProgress",
           attempts: attempt,
         };
@@ -520,6 +732,28 @@ export const createIikoDeliveryOrderReliable = async (
       return last.ok
         ? { ...last, attempts: attempt }
         : { ...last, attempts: attempt };
+    }
+
+    // Confirmed Error: a new idempotency key is required. InProgress keeps the same id.
+    if (!last.ok && last.creationStatus === "Error") {
+      try {
+        const rows = await fetchIikoDeliveriesByIds(
+          [last.iikoOrderId || orderId],
+          config,
+        );
+        if (String(rows[0]?.creationStatus ?? "") === "Success") {
+          return {
+            ok: true,
+            iikoOrderId: last.iikoOrderId || orderId,
+            correlationId: last.correlationId || "",
+            creationStatus: "Success",
+            attempts: attempt,
+          };
+        }
+      } catch {
+        // Fall through to a new id only after a confirmed create error.
+      }
+      orderId = randomUUID();
     }
 
     await sleep(2_000 * attempt);
@@ -568,14 +802,7 @@ export const addIikoDeliveryPayments = async (
       {
         organizationId: config.organizationId,
         orderId: input.iikoOrderId.trim(),
-        payments: [
-          {
-            paymentTypeKind: config.paymentTypeKind || "Card",
-            sum,
-            paymentTypeId: config.paymentTypeId,
-            isProcessedExternally: true,
-          },
-        ],
+        payments: [buildExternalPayment(sum, config)],
       },
       config,
     );

@@ -20,6 +20,7 @@ import { CheckoutStep } from "@/components/cart/CheckoutStep";
 import { ModifierChoiceModal } from "@/components/site/ModifierChoiceModal";
 import {
   buildCartLineKey,
+  cartUnitPriceWithModifiers,
   menuItemNeedsModifierChoice,
 } from "@/lib/menu-modifiers";
 import {
@@ -41,9 +42,11 @@ import { PickupPointPickerModal } from "@/components/cart/PickupPointPickerModal
 import {
   ASAP_LABEL,
   CHANGE_TIME_LABEL,
+  STALE_PICKUP_TIME_ERROR,
   buildPickupTimeSlots,
   formatScheduledLabel,
   isCafeOpenNow,
+  isScheduledPickupAvailable,
 } from "@/lib/cart-fulfillment";
 import { lockBodyScroll } from "@/lib/body-scroll-lock";
 import {
@@ -92,6 +95,7 @@ import {
   setFulfillmentMode,
   setPickupPointId,
   setScheduledAt,
+  clearScheduledAt,
   setServingMode,
   setTimeMode,
   syncCartStock,
@@ -191,6 +195,8 @@ export const CartDrawer = ({
   const [visible, setVisible] = useState(false);
   const [locationOpen, setLocationOpen] = useState(false);
   const [timeOpen, setTimeOpen] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [staleTimeNote, setStaleTimeNote] = useState("");
   const [mapModalOpen, setMapModalOpen] = useState(false);
   const [pickupPickerOpen, setPickupPickerOpen] = useState(false);
   const [customer, setCustomer] = useState<CustomerPublic | null>(null);
@@ -244,19 +250,58 @@ export const CartDrawer = ({
   );
   const nutritionLine = formatCartNutritionLine(nutrition);
 
+  const now = useMemo(() => new Date(nowMs), [nowMs]);
   const timeSlots = useMemo(
-    () => buildPickupTimeSlots(cafeHours),
-    [cafeHours],
+    () => buildPickupTimeSlots(cafeHours, now),
+    [cafeHours, now],
   );
-  const cafeOpen = isCafeOpenNow(cafeHours);
+  const cafeOpen = isCafeOpenNow(cafeHours, now);
   const asapAvailable = cafeOpen || timeSlots.length === 0;
   const firstSlotId = timeSlots[0]?.id ?? null;
+  const scheduledTimeValid =
+    timeMode !== "scheduled" ||
+    isScheduledPickupAvailable(scheduledAt, cafeHours, now);
+
+  useEffect(() => {
+    const bump = () => setNowMs(Date.now());
+    const timer = window.setInterval(bump, 30_000);
+    document.addEventListener("visibilitychange", bump);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", bump);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (isOpen) setNowMs(Date.now());
+  }, [isOpen]);
 
   // Cafe closed: «как можно скорее» is not offered, so preselect the first slot.
   useEffect(() => {
     if (asapAvailable || timeMode !== "asap" || !firstSlotId) return;
     dispatch(setScheduledAt(firstSlotId));
   }, [asapAvailable, timeMode, firstSlotId, dispatch]);
+
+  useEffect(() => {
+    if (isPreorderCart || timeMode !== "scheduled" || !scheduledAt) {
+      if (timeMode !== "scheduled") setStaleTimeNote("");
+      return;
+    }
+    if (isScheduledPickupAvailable(scheduledAt, cafeHours, now)) {
+      setStaleTimeNote("");
+      return;
+    }
+    dispatch(clearScheduledAt());
+    setTimeOpen(true);
+    setStaleTimeNote(STALE_PICKUP_TIME_ERROR);
+  }, [
+    cafeHours,
+    dispatch,
+    isPreorderCart,
+    now,
+    scheduledAt,
+    timeMode,
+  ]);
 
   const selectedPoint = useMemo(() => {
     if (!pickupPoints.length) return null;
@@ -574,6 +619,7 @@ export const CartDrawer = ({
                 }
                 onBack={() => setStep("cart")}
                 onSuccess={onOrderSuccess}
+                cafeHours={cafeHours}
               />
             ) : null}
 
@@ -760,7 +806,7 @@ export const CartDrawer = ({
                                       }),
                                     )
                                   }
-                                  maxLength={64}
+                                  maxLength={10}
                                   autoComplete="address-line2"
                                   placeholder="12"
                                 />
@@ -778,7 +824,7 @@ export const CartDrawer = ({
                                       }),
                                     )
                                   }
-                                  maxLength={64}
+                                  maxLength={10}
                                   placeholder="1"
                                 />
                               </label>
@@ -795,7 +841,7 @@ export const CartDrawer = ({
                                       }),
                                     )
                                   }
-                                  maxLength={32}
+                                  maxLength={10}
                                   placeholder="4"
                                 />
                               </label>
@@ -812,7 +858,7 @@ export const CartDrawer = ({
                                       }),
                                     )
                                   }
-                                  maxLength={64}
+                                  maxLength={10}
                                   placeholder="12К456"
                                 />
                               </label>
@@ -910,6 +956,15 @@ export const CartDrawer = ({
                       </span>
                     </button>
 
+                    {staleTimeNote ? (
+                      <p
+                        className="m-0 px-[0.15rem] text-[0.78rem] leading-[1.35] text-clay"
+                        role="status"
+                        aria-live="polite"
+                      >
+                        {staleTimeNote}
+                      </p>
+                    ) : null}
                     {timeOpen ? (
                       <div className="flex flex-col gap-[0.45rem] px-[0.1rem] pt-[0.15rem] pb-1">
                         {asapAvailable ? (
@@ -1280,7 +1335,9 @@ export const CartDrawer = ({
                       !deliveryReady ||
                       Boolean(deliveryBlockReason))) ||
                   (!pickupEnabled && !deliveryEnabled) ||
-                  (!isPreorderCart && timeMode === "scheduled" && !scheduledAt)
+                  (!isPreorderCart &&
+                    timeMode === "scheduled" &&
+                    (!scheduledAt || !scheduledTimeValid))
                 }
                 onClick={() => void onCheckout()}
               >
@@ -1341,7 +1398,10 @@ export const CartDrawer = ({
                 id: modifierItem.id,
                 lineKey: buildCartLineKey(modifierItem.id, modifiers),
                 name: modifierItem.name,
-                price: modifierItem.price,
+                price: cartUnitPriceWithModifiers(
+                  modifierItem.price,
+                  modifiers,
+                ),
                 image: modifierItem.image || "",
                 categoryId: category?.id || "",
                 categoryName: category?.name || "",

@@ -1,3 +1,4 @@
+import { getCafeZonedParts } from "@/lib/cafe-time";
 import type { MenuCategory } from "@/types/site";
 
 const parseHm = (value: string): number | null => {
@@ -27,7 +28,8 @@ export const getCategorySchedulePhase = (
   const to = parseHm(category.availableTo ?? "");
   if (from == null && to == null) return "open";
 
-  const minutes = now.getHours() * 60 + now.getMinutes();
+  const parts = getCafeZonedParts(now);
+  const minutes = parts.hour * 60 + parts.minute;
   const start = from ?? 0;
   const end = to ?? 24 * 60 - 1;
 

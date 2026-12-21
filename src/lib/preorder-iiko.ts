@@ -76,13 +76,17 @@ export const resolveOrderLinesForIiko = async (
   const expandedSetNames: string[] = [];
   const missingBySet: Array<{ setName: string; missing: string[] }> = [];
 
+  const lineKey = (line: ResolvedIikoLine): string =>
+    `${line.productId}::${line.modifiersJson || "[]"}`;
+
   const addLine = (line: ResolvedIikoLine) => {
-    const prev = merged.get(line.productId);
+    const key = lineKey(line);
+    const prev = merged.get(key);
     if (prev) {
       prev.qty += line.qty;
       return;
     }
-    merged.set(line.productId, { ...line });
+    merged.set(key, { ...line });
   };
 
   for (const line of orderItems) {

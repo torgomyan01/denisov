@@ -1,3 +1,4 @@
+import { getCafeZonedParts } from "@/lib/cafe-time";
 import type { CartLine, CartProduct } from "@/store/cartSlice";
 import type { MenuCategory, MenuItem, SiteMenu } from "@/types/site";
 
@@ -295,7 +296,7 @@ export const getSuggestedProducts = (
 
   const { role: focusRole, counts } = dominantCartRole(cartItems);
   const wanted = PAIRINGS[focusRole] ?? PAIRINGS.other;
-  const hour = now.getHours();
+  const hour = getCafeZonedParts(now).hour;
   const copy = ROLE_COPY[focusRole] ?? empty;
 
   const scored: ScoredProduct[] = [];

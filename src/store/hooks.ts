@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useDispatch, useSelector, useStore } from "react-redux";
 import type { AppDispatch, AppStore, RootState } from "@/store";
 
@@ -18,4 +18,19 @@ export const useClientReady = (): boolean => {
     setReady(true);
   }, []);
   return ready;
+};
+
+/** Ticks so cafe-hour windows refresh without a full reload. */
+export const useCafeNow = (intervalMs = 30_000): Date => {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const bump = () => setNowMs(Date.now());
+    const timer = window.setInterval(bump, intervalMs);
+    document.addEventListener("visibilitychange", bump);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", bump);
+    };
+  }, [intervalMs]);
+  return useMemo(() => new Date(nowMs), [nowMs]);
 };

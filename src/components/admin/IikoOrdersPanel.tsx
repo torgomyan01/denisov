@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { listIikoOrdersAdminAction } from "@/actions/iiko-orders";
 import { btnLine, fieldClass, orderBadgeClass } from "@/components/admin/styles";
 import { Field } from "@/components/admin/ui";
+import { CAFE_TIME_ZONE, cafeYmd } from "@/lib/cafe-time";
 import type { IikoDeliveryListItem } from "@/lib/iiko/list-deliveries";
 import {
   ORDER_STATUS_LABELS,
@@ -11,11 +12,7 @@ import {
   type OrderStatus,
 } from "@/lib/orders";
 
-const todayYmd = (): string => {
-  const d = new Date();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-};
+const todayYmd = (): string => cafeYmd(new Date());
 
 const formatWhen = (iso: string | null): string => {
   if (!iso) return "—";
@@ -26,6 +23,7 @@ const formatWhen = (iso: string | null): string => {
       year: "numeric",
       hour: "2-digit",
       minute: "2-digit",
+      timeZone: CAFE_TIME_ZONE,
     });
   } catch {
     return iso;

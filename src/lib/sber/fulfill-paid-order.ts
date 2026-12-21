@@ -1,5 +1,7 @@
 import {
   createIikoDeliveryOrderReliable,
+  iikoModifiersFromStoredJson,
+  iikoPayableRub,
   syncIikoOnlinePaymentComment,
   syncIikoPaidOnline,
   type IikoCreateModifier,
@@ -94,11 +96,11 @@ export const fulfillSberPaidOrder = async (
   });
 
   if (isIikoConfigured()) {
-    if (order.iikoOrderId) {
+    if (order.iikoOrderId && order.iikoCreationStatus === "Success") {
       // Order already in iiko (created while Sber was pending) — attach paid payment
       const paidSync = await syncIikoPaidOnline({
         iikoOrderId: order.iikoOrderId,
-        sumRub: order.totalRub,
+        sumRub: iikoPayableRub(order.totalRub, order.deliveryFeeRub),
         comment: order.comment,
         utensils: order.utensils,
         fulfillmentMode: order.fulfillmentMode,
@@ -148,6 +150,10 @@ export const fulfillSberPaidOrder = async (
         const defaultModifiersByProduct =
           await loadIikoDefaultModifiersByProductId();
         const iikoResult = await createIikoDeliveryOrderReliable({
+          iikoOrderId:
+            order.iikoOrderId && order.iikoCreationStatus !== "Error"
+              ? order.iikoOrderId
+              : undefined,
           orderNumber: order.number,
           customerName: order.customerName,
           customerPhone: order.customerPhone,
@@ -170,31 +176,9 @@ export const fulfillSberPaidOrder = async (
           deliveryLat: order.deliveryLat,
           deliveryLng: order.deliveryLng,
           items: resolved.lines.map((line) => {
-            let modifiers: IikoCreateModifier[] = [];
-            try {
-              const parsed = JSON.parse(line.modifiersJson || "[]") as unknown;
-              if (Array.isArray(parsed)) {
-                const collected: IikoCreateModifier[] = [];
-                for (const raw of parsed) {
-                  if (!raw || typeof raw !== "object") continue;
-                  const row = raw as Record<string, unknown>;
-                  const productId = String(row.productId || "");
-                  const productGroupId = String(
-                    row.groupId || row.productGroupId || "",
-                  );
-                  if (!productId) continue;
-                  collected.push({
-                    productId,
-                    productGroupId,
-                    amount: Math.max(1, Number(row.amount) || 1),
-                    name: String(row.name || ""),
-                  });
-                }
-                modifiers = collected;
-              }
-            } catch {
-              modifiers = [];
-            }
+            let modifiers: IikoCreateModifier[] = iikoModifiersFromStoredJson(
+              line.modifiersJson,
+            );
             if (!modifiers.length) {
               const defaults =
                 defaultModifiersByProduct.get(line.productId) || [];
@@ -273,6 +257,7 @@ export const markSberOrderFailed = async (
       paymentStatus: true,
       status: true,
       iikoOrderId: true,
+      iikoCreationStatus: true,
       comment: true,
       utensils: true,
       fulfillmentMode: true,
@@ -301,7 +286,11 @@ export const markSberOrderFailed = async (
   });
 
   // Kitchen-visible note: online pay failed, waiting for retry.
-  if (existing.iikoOrderId && isIikoConfigured()) {
+  if (
+    existing.iikoOrderId &&
+    existing.iikoCreationStatus === "Success" &&
+    isIikoConfigured()
+  ) {
     const commentSync = await syncIikoOnlinePaymentComment({
       iikoOrderId: existing.iikoOrderId,
       comment: existing.comment,

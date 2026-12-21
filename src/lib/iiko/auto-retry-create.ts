@@ -1,5 +1,6 @@
 import {
   createIikoDeliveryOrderReliable,
+  iikoModifiersFromStoredJson,
   isRetriableIikoCreationError,
   type IikoCreateModifier,
   type IikoCreateOrderInput,
@@ -15,43 +16,10 @@ const MAX_AUTO_RETRIES = 3;
 const MIN_GAP_BETWEEN_AUTO_RETRIES_MS = 90_000;
 const MAX_ORDERS_PER_CYCLE = 4;
 
-const parseStoredModifiers = (
-  raw: string | null | undefined,
-): IikoCreateModifier[] => {
-  if (!raw?.trim()) return [];
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    const out: IikoCreateModifier[] = [];
-    for (const row of parsed) {
-      if (!row || typeof row !== "object") continue;
-      const r = row as Record<string, unknown>;
-      const productId = typeof r.productId === "string" ? r.productId : "";
-      const groupId =
-        typeof r.groupId === "string"
-          ? r.groupId
-          : typeof r.productGroupId === "string"
-            ? r.productGroupId
-            : "";
-      if (!productId || !groupId) continue;
-      out.push({
-        productId,
-        productGroupId: groupId,
-        amount:
-          typeof r.amount === "number" && Number.isFinite(r.amount)
-            ? Math.max(1, Math.round(r.amount))
-            : 1,
-        name: typeof r.name === "string" ? r.name : "",
-      });
-    }
-    return out;
-  } catch {
-    return [];
-  }
-};
-
 const buildInputFromOrder = async (
   order: {
+    iikoOrderId: string | null;
+    iikoCreationStatus: string;
     number: string;
     customerName: string;
     customerPhone: string;
@@ -92,6 +60,10 @@ const buildInputFromOrder = async (
   const defaultModifiersByProduct = await loadIikoDefaultModifiersByProductId();
 
   return {
+    iikoOrderId:
+      order.iikoOrderId && order.iikoCreationStatus !== "Error"
+        ? order.iikoOrderId
+        : undefined,
     orderNumber: order.number,
     customerName: order.customerName,
     customerPhone: order.customerPhone,
@@ -114,7 +86,7 @@ const buildInputFromOrder = async (
     deliveryLat: order.deliveryLat,
     deliveryLng: order.deliveryLng,
     items: resolved.lines.map((line) => {
-      const stored = parseStoredModifiers(line.modifiersJson);
+      const stored = iikoModifiersFromStoredJson(line.modifiersJson);
       const defaults = defaultModifiersByProduct.get(line.productId) || [];
       const fallback: IikoCreateModifier[] = defaults.map((mod) => ({
         productId: mod.productId,

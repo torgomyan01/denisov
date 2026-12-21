@@ -6,6 +6,7 @@ const cartModifierSchema = z.object({
   productId: z.string().min(1).max(64),
   name: z.string().max(255).default(""),
   amount: z.number().int().min(1).max(99).default(1),
+  price: z.number().finite().nonnegative().optional(),
 });
 
 const cartLineSchema = z

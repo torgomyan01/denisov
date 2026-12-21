@@ -14,6 +14,7 @@ import {
   createDefaultPreorderSettings,
   hasLandingTag,
   parsePreorderSetItems,
+  isPreorderSlotStillOpen,
   parsePreorderSlots,
   type PreorderSetData,
   type PreorderSettingsData,
@@ -184,7 +185,8 @@ export const getPreorderSlotAvailability = async (): Promise<{
   const slots: PreorderSlotAvailability[] = settings.slots.map((slot) => {
     const booked = counts.get(slot.id) ?? 0;
     const remaining = slot.limit > 0 ? Math.max(0, slot.limit - booked) : null;
-    const available = slot.limit === 0 || booked < slot.limit;
+    const available =
+      isPreorderSlotStillOpen(slot) && (slot.limit === 0 || booked < slot.limit);
     return { ...slot, booked, remaining, available };
   });
 

@@ -1,3 +1,8 @@
+import {
+  cafeEndOfDay,
+  cafeStartOfDay,
+  formatCafeDateTimeForIiko,
+} from "@/lib/cafe-time";
 import { getIikoConfig, isIikoConfigured, type IikoConfig } from "@/lib/iiko/config";
 import { IikoApiError, iikoRequest } from "@/lib/iiko/client";
 import { ORDER_STATUSES, type OrderStatus } from "@/lib/orders";
@@ -74,25 +79,13 @@ type ByDateAndStatusResponse = {
 
 const STATUS_SET = new Set<string>(ORDER_STATUSES);
 
-const pad = (n: number, len = 2) => String(n).padStart(len, "0");
-
-/** Local calendar day → iiko `yyyy-MM-dd HH:mm:ss.SSS` */
+/** Cafe calendar day → iiko `yyyy-MM-dd HH:mm:ss.SSS` in Moscow. */
 export const formatIikoDateTime = (date: Date): string =>
-  `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ` +
-  `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}.` +
-  `${pad(date.getMilliseconds(), 3)}`;
+  formatCafeDateTimeForIiko(date);
 
-export const startOfLocalDay = (date: Date): Date => {
-  const d = new Date(date);
-  d.setHours(0, 0, 0, 0);
-  return d;
-};
+export const startOfLocalDay = (date: Date): Date => cafeStartOfDay(date);
 
-export const endOfLocalDay = (date: Date): Date => {
-  const d = new Date(date);
-  d.setHours(23, 59, 59, 999);
-  return d;
-};
+export const endOfLocalDay = (date: Date): Date => cafeEndOfDay(date);
 
 const formatAddress = (order: NonNullable<RemoteOrderInfo["order"]>): string => {
   const addr = order.deliveryPoint?.address;

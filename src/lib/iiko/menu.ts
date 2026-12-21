@@ -22,10 +22,19 @@ export type IikoDefaultModifier = {
   productGroupId: string;
   amount: number;
   name: string;
+  price: number;
 };
+
+/** Synthetic group id for iiko simple modifiers (menu group has no id). */
+export const IIKO_SIMPLE_MODIFIER_GROUP_PREFIX = "simple:";
+
+export const isIikoSimpleModifierGroupId = (groupId: string): boolean =>
+  groupId.startsWith(IIKO_SIMPLE_MODIFIER_GROUP_PREFIX);
 
 export type IikoCatalogItem = {
   productId: string;
+  /** iiko size UUID when the dish has a size scale; empty otherwise. */
+  productSizeId: string;
   menuItemId: string;
   name: string;
   description: string;
@@ -82,7 +91,8 @@ type MenusResponse = {
 type MenuV3Modifier = {
   id?: string;
   name?: string;
-  sizePrices?: Array<{ price?: number }>;
+  isHidden?: boolean | null;
+  sizePrices?: Array<{ price?: number; sizeId?: string | null }>;
 };
 
 type MenuV3Response = {
@@ -99,11 +109,13 @@ type MenuV3Response = {
       description?: string;
       buttonImageUrl?: string;
       sizePrices?: Array<{
+        sizeId?: string | null;
         price?: number;
         weight?: number;
         sku?: string;
         buttonImageUrl?: string;
         isDefault?: boolean;
+        isHidden?: boolean;
         nutritions?: {
           fats?: number;
           proteins?: number;
@@ -112,16 +124,43 @@ type MenuV3Response = {
         };
       }>;
       modifierGroups?: Array<{
-        id?: string;
+        id?: string | null;
         name?: string;
-        restrictions?: { minQuantity?: number; maxQuantity?: number };
-        items?: Array<{ id?: string }>;
+        isHidden?: boolean;
+        restrictions?: {
+          minQuantity?: number;
+          maxQuantity?: number;
+          defaultQuantity?: number;
+        };
+        items?: Array<{
+          id?: string;
+          name?: string | null;
+          isHidden?: boolean | null;
+          sizePrices?: Array<{ price?: number | null }>;
+          restrictions?: {
+            minQuantity?: number;
+            maxQuantity?: number;
+            defaultQuantity?: number;
+          } | null;
+        }>;
       }>;
     }>;
   }>;
 };
 
+const modifierPrice = (
+  childPrice: number | null | undefined,
+  meta: MenuV3Modifier | undefined,
+): number => {
+  if (typeof childPrice === "number" && Number.isFinite(childPrice)) {
+    return childPrice;
+  }
+  const listed = meta?.sizePrices?.[0]?.price;
+  return typeof listed === "number" && Number.isFinite(listed) ? listed : 0;
+};
+
 const buildModifierGroups = (
+  productId: string,
   rawGroups: NonNullable<
     NonNullable<MenuV3Response["itemsGroups"]>[number]["items"]
   >[number]["modifierGroups"],
@@ -130,9 +169,12 @@ const buildModifierGroups = (
   const groups: IikoModifierGroup[] = [];
   const defaults: IikoDefaultModifier[] = [];
 
-  for (const raw of rawGroups || []) {
-    const groupId = String(raw.id || "").trim();
-    if (!groupId) continue;
+  (rawGroups || []).forEach((raw, groupIndex) => {
+    if (raw.isHidden) return;
+    const nativeId = String(raw.id || "").trim();
+    const groupId =
+      nativeId ||
+      `${IIKO_SIMPLE_MODIFIER_GROUP_PREFIX}${productId.slice(0, 24)}:${groupIndex}`;
     const minQuantity = Math.max(0, Number(raw.restrictions?.minQuantity ?? 0) || 0);
     const maxRaw = Number(raw.restrictions?.maxQuantity);
     const maxQuantity = Math.max(
@@ -140,21 +182,44 @@ const buildModifierGroups = (
       Number.isFinite(maxRaw) ? maxRaw : minQuantity,
     );
     const options: IikoModifierOption[] = [];
+    const defaultPicks: IikoDefaultModifier[] = [];
+
     for (const child of raw.items || []) {
-      const productId = String(child.id || "").trim();
-      if (!productId) continue;
-      const meta = modifierById.get(productId);
-      const price =
-        typeof meta?.sizePrices?.[0]?.price === "number" &&
-        Number.isFinite(meta.sizePrices[0].price)
-          ? meta.sizePrices[0].price
-          : 0;
+      const childId = String(child.id || "").trim();
+      if (!childId) continue;
+      const meta = modifierById.get(childId);
+      const hidden = child.isHidden ?? meta?.isHidden ?? false;
+      if (hidden) continue;
+      const price = modifierPrice(child.sizePrices?.[0]?.price, meta);
+      const name = (child.name || meta?.name || childId).trim();
       options.push({
-        productId,
-        name: (meta?.name || productId).trim(),
+        productId: childId,
+        name,
         price,
       });
+      const defaultQty = Math.max(
+        0,
+        Math.round(
+          Number(
+            child.restrictions?.defaultQuantity ??
+              raw.restrictions?.defaultQuantity ??
+              0,
+          ) || 0,
+        ),
+      );
+      if (defaultQty > 0) {
+        defaultPicks.push({
+          productId: childId,
+          productGroupId: groupId,
+          amount: Math.min(99, defaultQty),
+          name,
+          price,
+        });
+      }
     }
+
+    if (!options.length) return;
+
     groups.push({
       id: groupId,
       name: (raw.name || "").trim() || "Модификатор",
@@ -163,7 +228,12 @@ const buildModifierGroups = (
       options,
     });
 
-    // Satisfy required groups: pick first options until minQuantity is met.
+    if (defaultPicks.length) {
+      defaults.push(...defaultPicks);
+      return;
+    }
+
+    // Required groups without a default: pick the first options up to minQuantity.
     for (let i = 0; i < minQuantity; i += 1) {
       const option = options[i] ?? options[0];
       if (!option) break;
@@ -172,9 +242,10 @@ const buildModifierGroups = (
         productGroupId: groupId,
         amount: 1,
         name: option.name,
+        price: option.price,
       });
     }
-  }
+  });
 
   return { groups, defaults };
 };
@@ -185,7 +256,9 @@ const pickSize = (
   >[number]["sizePrices"],
 ) => {
   if (!sizes?.length) return null;
-  return sizes.find((s) => s.isDefault) ?? sizes[0] ?? null;
+  const visible = sizes.filter((size) => !size.isHidden);
+  const pool = visible.length ? visible : sizes;
+  return pool.find((s) => s.isDefault) ?? pool[0] ?? null;
 };
 
 type StopListsResponse = {
@@ -215,8 +288,9 @@ const fetchIikoStopListBalances = async (
       "/api/1/stop_lists",
       {
         organizationIds: [config.organizationId],
+        returnSize: true,
         ...(config.terminalGroupId
-          ? { terminalGroupIds: [config.terminalGroupId] }
+          ? { terminalGroupsIds: [config.terminalGroupId] }
           : {}),
       },
       config,
@@ -308,8 +382,13 @@ export const fetchIikoCatalog = async (): Promise<
           const numOrNull = (v: number | undefined): number | null =>
             typeof v === "number" && Number.isFinite(v) ? v : null;
           const { groups: modifierGroups, defaults: defaultModifiers } =
-            buildModifierGroups(raw.modifierGroups, modifierById);
+            buildModifierGroups(
+              String(raw.productId || ""),
+              raw.modifierGroups,
+              modifierById,
+            );
           const productId = String(raw.productId || "");
+          const sizeIdRaw = String(size?.sizeId || "").trim();
           const stockBalance = productId
             ? (stopListBalances.get(productId) ?? null)
             : null;
@@ -318,6 +397,7 @@ export const fetchIikoCatalog = async (): Promise<
 
           return {
             productId,
+            productSizeId: sizeIdRaw,
             menuItemId: String(raw.menuItemId || ""),
             name: (raw.name || "Без названия").trim(),
             description,

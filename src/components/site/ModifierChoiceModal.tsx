@@ -5,7 +5,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   areModifierSelectionsComplete,
   cartModifiersFromSelection,
-  requiredModifierGroups,
+  menuItemDisplayPrice,
+  selectableModifierGroups,
 } from "@/lib/menu-modifiers";
 import { formatPrice } from "@/lib/format";
 import type { CartModifier } from "@/store/cartSlice";
@@ -38,7 +39,7 @@ export const ModifierChoiceModal = ({
   onConfirm,
 }: ModifierChoiceModalProps) => {
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const groups = useMemo(() => requiredModifierGroups(item), [item]);
+  const groups = useMemo(() => selectableModifierGroups(item), [item]);
   const [selectedByGroup, setSelectedByGroup] = useState<
     Record<string, string[]>
   >({});
@@ -144,9 +145,9 @@ export const ModifierChoiceModal = ({
         >
           {item.name}
         </h1>
-        {item.price ? (
+        {item.price || menuItemDisplayPrice(item) ? (
           <p className="mt-[0.35rem] text-[0.95rem] text-ink/55">
-            {formatPrice(item.price)}
+            {formatPrice(menuItemDisplayPrice(item))}
           </p>
         ) : null}
 

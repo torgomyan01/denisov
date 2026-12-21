@@ -154,12 +154,17 @@ export const saveCustomerCart = async (
   customerId: string,
   cart: PersistedCart,
 ): Promise<PersistedCart> => {
-  const timeMode: PickupTimeMode =
+  const requestedTimeMode: PickupTimeMode =
     cart.timeMode === "scheduled" ? "scheduled" : "asap";
   const scheduledAt =
-    timeMode === "scheduled" && cart.scheduledAt
+    requestedTimeMode === "scheduled" && cart.scheduledAt
       ? new Date(cart.scheduledAt)
       : null;
+  const keepScheduled =
+    Boolean(scheduledAt) &&
+    !Number.isNaN(scheduledAt?.getTime()) &&
+    (scheduledAt?.getTime() ?? 0) > Date.now();
+  const timeMode: PickupTimeMode = keepScheduled ? "scheduled" : "asap";
 
   const existing = await prisma.customerCart.findUnique({
     where: { customerId },
@@ -178,8 +183,7 @@ export const saveCustomerCart = async (
     deliveryLat: cart.deliveryLat,
     deliveryLng: cart.deliveryLng,
     timeMode,
-    scheduledAt:
-      scheduledAt && !Number.isNaN(scheduledAt.getTime()) ? scheduledAt : null,
+    scheduledAt: keepScheduled ? scheduledAt : null,
     servingMode: normalizeServingMode(cart.servingMode),
   };
 

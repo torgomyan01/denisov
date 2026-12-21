@@ -11,6 +11,7 @@ import {
   isCartCloudPersist,
   loadPersistedCart,
   setCartCloudPersist,
+  setCartReady,
 } from "@/store/cartSlice";
 
 /**
@@ -27,14 +28,16 @@ export const CartSync = () => {
     let cancelled = false;
 
     const boot = async () => {
+      setCartCloudPersist(false);
+      dispatch(hydrateCart(loadPersistedCart()));
+      setCartReady(true);
+
       const auth = await getCustomerAction();
       if (cancelled) return;
 
       const customer = auth.success && auth.data ? auth.data : null;
 
       if (!customer) {
-        setCartCloudPersist(false);
-        dispatch(hydrateCart(loadPersistedCart()));
         readyRef.current = true;
         return;
       }

@@ -17,6 +17,8 @@ export type CartModifier = {
   productId: string;
   name: string;
   amount: number;
+  /** Unit price of the modifier from the iiko menu. */
+  price?: number;
 };
 
 export type CartProduct = {
@@ -90,12 +92,14 @@ const normalizeModifiers = (raw: unknown): CartModifier[] => {
     const groupId = typeof r.groupId === "string" ? r.groupId.trim() : "";
     if (!productId || !groupId) continue;
     const amountRaw = typeof r.amount === "number" ? r.amount : 1;
+    const priceRaw = typeof r.price === "number" ? r.price : Number(r.price);
     out.push({
       groupId,
       groupName: typeof r.groupName === "string" ? r.groupName : "",
       productId,
       name: typeof r.name === "string" ? r.name : "",
       amount: Math.max(1, Math.min(99, Math.round(amountRaw))),
+      ...(Number.isFinite(priceRaw) ? { price: Math.max(0, priceRaw) } : {}),
     });
   }
   return out;
@@ -289,9 +293,15 @@ export const cartSnapshot = (state: {
 
 /** When true, mutations still update Redux; localStorage writes are skipped (DB sync owns persistence). */
 let cloudPersist = false;
+/** Block persist until CartSync hydrates, so mount effects cannot wipe a saved cart. */
+let cartReady = false;
 
 export const setCartCloudPersist = (enabled: boolean): void => {
   cloudPersist = enabled;
+};
+
+export const setCartReady = (ready: boolean): void => {
+  cartReady = ready;
 };
 
 export const isCartCloudPersist = (): boolean => cloudPersist;
@@ -310,7 +320,7 @@ export const persistCart = (state: {
   servingMode: PreorderServingMode;
 }): void => {
   if (typeof window === "undefined") return;
-  if (cloudPersist) return;
+  if (!cartReady || cloudPersist) return;
   try {
     window.localStorage.setItem(
       STORAGE_KEY,
@@ -645,16 +655,16 @@ const cartSlice = createSlice({
     ) {
       const p = action.payload;
       if (p.apartment !== undefined) {
-        state.deliveryApartment = p.apartment.slice(0, 64);
+        state.deliveryApartment = p.apartment.slice(0, 10);
       }
       if (p.entrance !== undefined) {
-        state.deliveryEntrance = p.entrance.slice(0, 64);
+        state.deliveryEntrance = p.entrance.slice(0, 10);
       }
       if (p.floor !== undefined) {
-        state.deliveryFloor = p.floor.slice(0, 32);
+        state.deliveryFloor = p.floor.slice(0, 10);
       }
       if (p.intercom !== undefined) {
-        state.deliveryIntercom = p.intercom.slice(0, 64);
+        state.deliveryIntercom = p.intercom.slice(0, 10);
       }
       if (p.courierComment !== undefined) {
         state.deliveryCourierComment = p.courierComment.slice(0, 500);
@@ -670,6 +680,10 @@ const cartSlice = createSlice({
       if (!raw || Number.isNaN(new Date(raw).getTime())) return;
       state.timeMode = "scheduled";
       state.scheduledAt = raw;
+      persistCart(state);
+    },
+    clearScheduledAt(state) {
+      state.scheduledAt = null;
       persistCart(state);
     },
   },
@@ -704,6 +718,7 @@ export const {
   setDeliveryDetails,
   setTimeMode,
   setScheduledAt,
+  clearScheduledAt,
 } = cartSlice.actions;
 
 export default cartSlice.reducer;

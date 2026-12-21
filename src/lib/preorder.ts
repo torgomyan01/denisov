@@ -1,3 +1,5 @@
+import { cafeWallTimeToUtc, parseHmToMinutes } from "@/lib/cafe-time";
+
 export type PreorderSlotMode = "both" | "pickup" | "delivery";
 
 export interface PreorderSlot {
@@ -309,6 +311,56 @@ export const formatAcceptUntilLabel = (
 
 export const formatSlotLabel = (slot: PreorderSlot): string =>
   `${slot.dateLabel}, ${slot.timeFrom}–${slot.timeTo}`;
+
+/** Slot is closed after its Moscow end time. Missing date stays bookable. */
+export const isPreorderSlotStillOpen = (
+  slot: Pick<PreorderSlot, "date" | "timeTo">,
+  now: Date = new Date(),
+): boolean => {
+  const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(slot.date.trim());
+  const endMinutes = parseHmToMinutes(slot.timeTo);
+  if (!dateMatch || endMinutes == null) return true;
+  const end = cafeWallTimeToUtc(
+    Number(dateMatch[1]),
+    Number(dateMatch[2]),
+    Number(dateMatch[3]),
+    Math.floor(endMinutes / 60),
+    endMinutes % 60,
+  );
+  return now.getTime() < end.getTime();
+};
+
+const preorderSlotInstant = (
+  date: string,
+  hm: string,
+): Date | null => {
+  const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date.trim());
+  const minutes = parseHmToMinutes(hm);
+  if (!dateMatch || minutes == null) return null;
+  return cafeWallTimeToUtc(
+    Number(dateMatch[1]),
+    Number(dateMatch[2]),
+    Number(dateMatch[3]),
+    Math.floor(minutes / 60),
+    minutes % 60,
+  );
+};
+
+/**
+ * iiko completeBefore for a preorder slot.
+ * If the slot has already started, use its end so the POS does not reject a past time.
+ */
+export const preorderSlotCompleteBefore = (
+  slot: Pick<PreorderSlot, "date" | "timeFrom" | "timeTo">,
+  now: Date = new Date(),
+): Date | null => {
+  const start = preorderSlotInstant(slot.date, slot.timeFrom);
+  const end = preorderSlotInstant(slot.date, slot.timeTo);
+  if (!start || !end) return null;
+  if (start.getTime() > now.getTime() + 60_000) return start;
+  if (end.getTime() > now.getTime() + 60_000) return end;
+  return null;
+};
 
 export const computePrepaymentRub = (
   totalRub: number,

@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { requireAuth } from "@/lib/auth";
+import { parseCafeYmd } from "@/lib/cafe-time";
 import {
   endOfLocalDay,
   listIikoDeliveriesByDate,
@@ -20,22 +21,7 @@ const listSchema = z.object({
   statuses: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
 });
 
-const parseLocalDay = (ymd: string): Date | null => {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);
-  if (!match) return null;
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const date = new Date(year, month - 1, day);
-  if (
-    date.getFullYear() !== year ||
-    date.getMonth() !== month - 1 ||
-    date.getDate() !== day
-  ) {
-    return null;
-  }
-  return date;
-};
+const parseLocalDay = (ymd: string): Date | null => parseCafeYmd(ymd);
 
 export const listIikoOrdersAdminAction = async (
   input?: unknown,

@@ -26,12 +26,15 @@ import {
 } from "@/lib/cart-stock";
 import {
   buildCartLineKey,
+  cartUnitPriceWithModifiers,
+  menuItemDisplayPrice,
   menuItemNeedsModifierChoice,
 } from "@/lib/menu-modifiers";
 import { menuItemSlug } from "@/lib/menu-slug";
 import {
   useAppDispatch,
   useAppSelector,
+  useCafeNow,
   useClientReady,
 } from "@/store/hooks";
 import {
@@ -71,6 +74,7 @@ export const MenuProductPage = ({
 }: MenuProductPageProps) => {
   const dispatch = useAppDispatch();
   const clientReady = useClientReady();
+  const now = useCafeNow();
   const cartItems = useAppSelector((s) => s.cart.items);
   const lineQtyRaw = useAppSelector((s) =>
     s.cart.items
@@ -87,8 +91,8 @@ export const MenuProductPage = ({
   const a11y = brandLabelOrDefault(site);
   const ordersEnabled =
     (site.delivery ?? createDefaultDeliverySettings()).ordersEnabled !== false;
-  const available = isCategoryAvailableNow(category);
-  const schedulePhase = getCategorySchedulePhase(category);
+  const available = isCategoryAvailableNow(category, now);
+  const schedulePhase = getCategorySchedulePhase(category, now);
   const soldOut = item.inStock === false || item.stockQty === 0;
   const notDeliverable = item.showInDelivery === false;
   const stockRoom = remainingStockRoom(cartItems, item.id, item.stockQty);
@@ -115,7 +119,9 @@ export const MenuProductPage = ({
   );
 
   const unitPrice = (() => {
-    const n = Number(String(item.price).replace(",", ".").match(/[\d.]+/)?.[0]);
+    const n = Number(
+      String(menuItemDisplayPrice(item)).replace(",", ".").match(/[\d.]+/)?.[0],
+    );
     return Number.isFinite(n) ? n : 0;
   })();
   const lineLabel = formatPrice(String(Math.round(unitPrice * addQty)));
@@ -134,7 +140,7 @@ export const MenuProductPage = ({
         id: row.id,
         lineKey: buildCartLineKey(row.id, mods),
         name: row.name,
-        price: row.price,
+        price: cartUnitPriceWithModifiers(row.price, mods),
         image: row.image || "",
         categoryId: row.categoryId,
         categoryName: row.categoryName || "",
@@ -151,7 +157,7 @@ export const MenuProductPage = ({
       id: row.id,
       lineKey: buildCartLineKey(row.id, mods),
       name: row.name,
-      price: row.price,
+      price: cartUnitPriceWithModifiers(row.price, mods),
       image: row.image || "",
       categoryId: cat?.id ?? category.id,
       categoryName: cat?.name ?? category.name ?? "",
@@ -215,7 +221,7 @@ export const MenuProductPage = ({
       : notDeliverable
         ? "Это блюдо только в кафе — в заказ не добавляется"
         : !available
-          ? categoryUnavailableMessage(category)
+          ? categoryUnavailableMessage(category, now)
           : stockRoom <= 0
             ? "В корзине уже максимум по остатку"
             : null;
@@ -264,7 +270,7 @@ export const MenuProductPage = ({
               {item.name}
             </h1>
             <p className="m-0 font-serif text-[1.55rem] text-clay">
-              {formatPrice(item.price)}
+              {formatPrice(menuItemDisplayPrice(item))}
             </p>
 
             <dl className="m-0 grid gap-3 rounded-[16px] border border-ink/8 bg-white/60 px-4 py-4">
@@ -494,7 +500,11 @@ export const MenuProductPage = ({
                         </h3>
                       </Link>
                       <p className="m-0 font-serif text-[1rem] text-clay">
-                        {formatPrice(product.price)}
+                        {formatPrice(
+                          relatedItem
+                            ? menuItemDisplayPrice(relatedItem)
+                            : product.price,
+                        )}
                       </p>
                       {qty > 0 ? (
                         <div className="mt-auto inline-flex w-full items-center justify-between rounded-full border border-ink/10 p-[0.1rem]">

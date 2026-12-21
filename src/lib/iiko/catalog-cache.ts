@@ -1,6 +1,7 @@
 import {
   fetchIikoCatalog,
   type IikoCatalog,
+  type IikoCatalogItem,
   type IikoDefaultModifier,
 } from "@/lib/iiko/menu";
 import { prisma } from "@/lib/prisma";
@@ -231,6 +232,9 @@ export const getIikoCatalogCacheMeta = async (): Promise<IikoCatalogCacheMeta> =
   };
 };
 
+const catalogItems = (catalog: IikoCatalog): IikoCatalogItem[] =>
+  catalog.categories.flatMap((category) => category.items);
+
 /** Default modifiers map from the catalog cache (for order create). */
 export const loadIikoDefaultModifiersByProductId = async (): Promise<
   Map<string, IikoDefaultModifier[]>
@@ -238,12 +242,48 @@ export const loadIikoDefaultModifiersByProductId = async (): Promise<
   const result = await getIikoCatalog();
   const map = new Map<string, IikoDefaultModifier[]>();
   if (!result.ok) return map;
-  for (const category of result.catalog.categories) {
-    for (const item of category.items) {
-      if (item.productId && item.defaultModifiers.length) {
-        map.set(item.productId, item.defaultModifiers);
+  for (const item of catalogItems(result.catalog)) {
+    if (item.productId && item.defaultModifiers.length) {
+      map.set(item.productId, item.defaultModifiers);
+    }
+  }
+  return map;
+};
+
+export type IikoCreateLookup = {
+  productSizeId: string;
+  basePrice: number | null;
+  modifierPriceByKey: Map<string, number>;
+};
+
+/** External menu id sent as order.menuId so the POS prices against the same menu. */
+export const loadIikoExternalMenuId = async (): Promise<string> => {
+  const result = await getIikoCatalog();
+  if (!result.ok) return "";
+  return result.catalog.menuId.trim();
+};
+
+/** Size, base price and modifier prices used when building a delivery payload. */
+export const loadIikoCreateLookups = async (): Promise<
+  Map<string, IikoCreateLookup>
+> => {
+  const result = await getIikoCatalog();
+  const map = new Map<string, IikoCreateLookup>();
+  if (!result.ok) return map;
+  for (const item of catalogItems(result.catalog)) {
+    if (!item.productId) continue;
+    const modifierPriceByKey = new Map<string, number>();
+    for (const group of item.modifierGroups) {
+      for (const option of group.options) {
+        modifierPriceByKey.set(`${group.id}:${option.productId}`, option.price);
+        modifierPriceByKey.set(option.productId, option.price);
       }
     }
+    map.set(item.productId, {
+      productSizeId: item.productSizeId || "",
+      basePrice: item.price,
+      modifierPriceByKey,
+    });
   }
   return map;
 };

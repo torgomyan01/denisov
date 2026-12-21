@@ -32,6 +32,11 @@ import {
   cartNutritionTotals,
   formatCartNutritionLine,
 } from "@/lib/cart-nutrition";
+import {
+  STALE_PICKUP_TIME_ERROR,
+  isCafeOpenNow,
+  isScheduledPickupAvailable,
+} from "@/lib/cart-fulfillment";
 import { formatPrice } from "@/lib/format";
 import type { CheckoutPaymentMethod } from "@/lib/order-schema";
 import { formatPhoneDisplay } from "@/lib/phone";
@@ -55,6 +60,7 @@ type CheckoutStepProps = {
   deliveryPayOnReceiptEnabled?: boolean;
   onBack: () => void;
   onSuccess: (order: OrderPublic, paymentUrl?: string) => void;
+  cafeHours: string;
 };
 
 const cardClass =
@@ -84,6 +90,7 @@ export const CheckoutStep = ({
   deliveryPayOnReceiptEnabled = false,
   onBack,
   onSuccess,
+  cafeHours,
 }: CheckoutStepProps) => {
   const cartState = useAppSelector((s: RootState) => s.cart);
   const items = cartState.items as CartLine[];
@@ -112,15 +119,24 @@ export const CheckoutStep = ({
   useEffect(() => {
     if (!isPreorderCart) return;
     let active = true;
-    void getPreorderCheckoutDataAction().then((res) => {
-      if (!active || !res.success || !res.data) return;
-      setPreorderSettings(res.data.settings);
-      setPreorderSlots(res.data.slots);
-      const firstAvail = res.data.slots.find((s) => s.available);
-      if (firstAvail) setPreorderSlotId(firstAvail.id);
-    });
+    const load = () => {
+      void getPreorderCheckoutDataAction().then((res) => {
+        if (!active || !res.success || !res.data) return;
+        setPreorderSettings(res.data.settings);
+        setPreorderSlots(res.data.slots);
+        setPreorderSlotId((current) => {
+          if (current && res.data?.slots.some((s) => s.id === current && s.available)) {
+            return current;
+          }
+          return res.data?.slots.find((s) => s.available)?.id ?? "";
+        });
+      });
+    };
+    load();
+    const timer = window.setInterval(load, 30_000);
     return () => {
       active = false;
+      window.clearInterval(timer);
     };
   }, [isPreorderCart]);
   const nutrition = useMemo(
@@ -226,6 +242,29 @@ export const CheckoutStep = ({
       setError("Выберите дату и интервал выдачи новогоднего предзаказа");
       return;
     }
+    if (isPreorderCart) {
+      const chosen = preorderSlots.find((slot) => slot.id === preorderSlotId);
+      if (!chosen?.available) {
+        setError("Выбранный интервал недоступен — выберите другое время");
+        return;
+      }
+    }
+    if (
+      !isPreorderCart &&
+      cartState.timeMode === "asap" &&
+      !isCafeOpenNow(cafeHours)
+    ) {
+      setError("Кафе сейчас закрыто — выберите время получения");
+      return;
+    }
+    if (
+      !isPreorderCart &&
+      cartState.timeMode === "scheduled" &&
+      !isScheduledPickupAvailable(cartState.scheduledAt, cafeHours)
+    ) {
+      setError(STALE_PICKUP_TIME_ERROR);
+      return;
+    }
     if (deliveryOnlyOnline && activePayMethod !== "card") {
       setError("Доставка только с онлайн-оплатой");
       return;
@@ -307,7 +346,9 @@ export const CheckoutStep = ({
                     </span>
                     <span className="text-[10px] uppercase tracking-wider text-ink/50">
                       {!slot.available
-                        ? "Мест нет"
+                        ? slot.limit > 0 && slot.remaining === 0
+                          ? "Мест нет"
+                          : "Время вышло"
                         : slot.remaining !== null
                           ? `осталось ${slot.remaining}`
                           : "свободно"}

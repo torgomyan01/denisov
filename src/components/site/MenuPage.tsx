@@ -23,10 +23,17 @@ import { SiteLegalLinks } from "@/components/site/SiteLegalLinks";
 import { ModifierChoiceModal } from "@/components/site/ModifierChoiceModal";
 import {
   buildCartLineKey,
+  cartUnitPriceWithModifiers,
+  menuItemDisplayPrice,
   menuItemNeedsModifierChoice,
 } from "@/lib/menu-modifiers";
 import { canAddProductQty } from "@/lib/cart-stock";
-import { useAppDispatch, useAppSelector, useClientReady } from "@/store/hooks";
+import {
+  useAppDispatch,
+  useAppSelector,
+  useCafeNow,
+  useClientReady,
+} from "@/store/hooks";
 import {
   addToCartQuiet,
   decrementQty,
@@ -64,6 +71,7 @@ const slugify = (name: string, i: number): string => {
 export const MenuPageView = ({ site, customer }: MenuPageProps) => {
   const dispatch = useAppDispatch();
   const clientReady = useClientReady();
+  const now = useCafeNow();
   const cartItems = useAppSelector((s) => s.cart.items);
   const qtyById = useMemo(() => {
     const map = new Map<string, number>();
@@ -240,7 +248,7 @@ export const MenuPageView = ({ site, customer }: MenuPageProps) => {
       id: item.id,
       lineKey,
       name: item.name,
-      price: item.price,
+      price: cartUnitPriceWithModifiers(item.price, modifiers),
       image: item.image || "",
       categoryId: category.id,
       categoryName: category.name || "",
@@ -252,7 +260,7 @@ export const MenuPageView = ({ site, customer }: MenuPageProps) => {
   const addOne = (item: MenuItem, category: MenuCategory) => {
     if (!ordersEnabled || item.inStock === false || item.stockQty === 0) return;
     if (item.showInDelivery === false) return;
-    if (!isCategoryAvailableNow(category)) return;
+    if (!isCategoryAvailableNow(category, now)) return;
     if (menuItemNeedsModifierChoice(item)) {
       setModifierTarget({ item, category });
       return;
@@ -263,7 +271,7 @@ export const MenuPageView = ({ site, customer }: MenuPageProps) => {
   const bumpOne = (item: MenuItem, category: MenuCategory) => {
     if (!ordersEnabled || item.inStock === false || item.stockQty === 0) return;
     if (item.showInDelivery === false) return;
-    if (!isCategoryAvailableNow(category)) return;
+    if (!isCategoryAvailableNow(category, now)) return;
     if (menuItemNeedsModifierChoice(item)) {
       setModifierTarget({ item, category });
       return;
@@ -365,7 +373,7 @@ export const MenuPageView = ({ site, customer }: MenuPageProps) => {
               categories.map((category, i) => {
                 const items = category.items || [];
                 const sectionId = slugify(category.name, i);
-                const available = isCategoryAvailableNow(category);
+                const available = isCategoryAvailableNow(category, now);
                 return (
                   <section
                     key={sectionId}
@@ -461,7 +469,7 @@ export const MenuPageView = ({ site, customer }: MenuPageProps) => {
                                     {item.name}
                                   </h3>
                                   <p className="shrink-0 grow-0 font-serif text-base whitespace-nowrap text-clay sm:text-[1.18rem]">
-                                    {formatPrice(item.price)}
+                                    {formatPrice(menuItemDisplayPrice(item))}
                                   </p>
                                 </Link>
                                 {item.description ? (
@@ -481,7 +489,7 @@ export const MenuPageView = ({ site, customer }: MenuPageProps) => {
                                   </p>
                                 ) : !canAdd && !available ? (
                                   <p className="mt-auto pt-2 text-center text-[11px] text-ink/50">
-                                    {categoryUnavailableMessage(category)}
+                                    {categoryUnavailableMessage(category, now)}
                                   </p>
                                 ) : qty > 0 ? (
                                   <div className="mt-auto inline-flex w-full items-center justify-between rounded-full border border-ink/10 bg-paper/80 p-[0.15rem]">

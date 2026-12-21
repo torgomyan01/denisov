@@ -9,10 +9,12 @@ import { isCategoryAvailableNow } from "@/lib/delivery-availability";
 import { formatPrice } from "@/lib/format";
 import {
   buildCartLineKey,
+  cartUnitPriceWithModifiers,
+  menuItemDisplayPrice,
   menuItemNeedsModifierChoice,
 } from "@/lib/menu-modifiers";
 import { menuItemSlug } from "@/lib/menu-slug";
-import { useAppDispatch } from "@/store/hooks";
+import { useAppDispatch, useCafeNow } from "@/store/hooks";
 import { addToCartQuiet, type CartModifier } from "@/store/cartSlice";
 
 type HomeMenuSliderProps = {
@@ -28,6 +30,7 @@ export const HomeMenuSlider = ({
   ordersEnabled = true,
 }: HomeMenuSliderProps) => {
   const dispatch = useAppDispatch();
+  const now = useCafeNow();
   const scrollerRef = useRef<HTMLDivElement | null>(null);
   const [canPrev, setCanPrev] = useState(false);
   const [canNext, setCanNext] = useState(false);
@@ -74,7 +77,7 @@ export const HomeMenuSlider = ({
         id: item.id,
         lineKey: buildCartLineKey(item.id, modifiers),
         name: item.name,
-        price: item.price,
+        price: cartUnitPriceWithModifiers(item.price, modifiers),
         image: item.image || "",
         categoryId: item.categoryId,
         categoryName: item.categoryName,
@@ -87,10 +90,13 @@ export const HomeMenuSlider = ({
     if (!ordersEnabled || item.inStock === false) return;
     if (item.showInDelivery === false) return;
     if (
-      !isCategoryAvailableNow({
-        availableFrom: item.availableFrom,
-        availableTo: item.availableTo,
-      })
+      !isCategoryAvailableNow(
+        {
+          availableFrom: item.availableFrom,
+          availableTo: item.availableTo,
+        },
+        now,
+      )
     ) {
       return;
     }
@@ -127,10 +133,13 @@ export const HomeMenuSlider = ({
               ordersEnabled &&
               item.inStock !== false &&
               item.showInDelivery !== false &&
-              isCategoryAvailableNow({
-                availableFrom: item.availableFrom,
-                availableTo: item.availableTo,
-              });
+              isCategoryAvailableNow(
+                {
+                  availableFrom: item.availableFrom,
+                  availableTo: item.availableTo,
+                },
+                now,
+              );
             return (
               <article
                 key={item.id}
@@ -169,7 +178,7 @@ export const HomeMenuSlider = ({
                   </Link>
                   <div className="mt-auto flex items-center justify-between gap-3">
                     <p className="font-serif text-[1.15rem] text-clay md:text-[1.2rem]">
-                      {formatPrice(item.price)}
+                      {formatPrice(menuItemDisplayPrice(item))}
                     </p>
                     <button
                       type="button"
