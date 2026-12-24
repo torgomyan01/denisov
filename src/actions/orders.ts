@@ -38,10 +38,12 @@ import {
 } from "@/lib/delivery-availability";
 import { getPreorderSlotAvailability } from "@/actions/preorder";
 import {
+  checkoutBasePrice,
   computePrepaymentRub,
   formatSlotLabel,
   getPreorderDeliveryBlockReason,
   isPreorderOpen,
+  isSbudetsaCheckoutItem,
   preorderSlotCompleteBefore,
   parsePreorderSetItems,
   type PreorderServingMode,
@@ -365,7 +367,10 @@ export const placeOrderAction = async (
             error: `«${menuItem.name}» закончилось. Уберите из корзины.`,
           };
         }
-        if (menuItem.showInDelivery === false) {
+        if (
+          menuItem.showInDelivery === false &&
+          !isSbudetsaCheckoutItem(menuItem.landings, Boolean(preorderMeta))
+        ) {
           return {
             success: false,
             error: `«${menuItem.name}» только в кафе и не оформляется в заказ.`,
@@ -511,7 +516,10 @@ export const placeOrderAction = async (
       if (modifierIssue) {
         return { success: false, error: modifierIssue };
       }
-      const price = cartUnitPriceWithModifiers(menuItem.price, modifiers);
+      const price = cartUnitPriceWithModifiers(
+        checkoutBasePrice(menuItem, Boolean(preorderMeta)),
+        modifiers,
+      );
       line.modifiers = modifiers;
       line.price = price.slice(0, 64);
       line.lineTotalRub = rubFromPriceString(price, line.qty);

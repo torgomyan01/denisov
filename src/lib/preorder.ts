@@ -284,6 +284,22 @@ export const hasLandingTag = (landings: string, slug: string): boolean => {
     .includes(target);
 };
 
+/** /sbudetsa dishes stay orderable as a New Year preorder when hidden from /menu. */
+export const isSbudetsaCheckoutItem = (
+  landings: string,
+  isPreorderCheckout: boolean,
+): boolean => isPreorderCheckout && hasLandingTag(landings, "sbudetsa");
+
+export const checkoutBasePrice = (
+  item: { price: string; landingPrice: string; landings: string },
+  isPreorderCheckout: boolean,
+): string => {
+  if (!isSbudetsaCheckoutItem(item.landings, isPreorderCheckout)) {
+    return item.price;
+  }
+  return item.landingPrice.trim() || item.price;
+};
+
 export const isPreorderOpen = (
   settings: Pick<PreorderSettingsData, "enabled" | "acceptUntil">,
   now: Date = new Date(),
