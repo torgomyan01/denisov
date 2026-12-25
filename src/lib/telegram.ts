@@ -1,3 +1,4 @@
+import { createHash } from "crypto";
 import {
   ORDER_STATUS_LABELS,
   type OrderPublic,
@@ -35,6 +36,118 @@ const telegramBotToken = (): string =>
 
 export const isTelegramStaffNotifyConfigured = (): boolean =>
   Boolean(telegramApiBase() && telegramBotToken());
+
+export const isTelegramBotConfigured = isTelegramStaffNotifyConfigured;
+
+/** Secret Telegram sends back in X-Telegram-Bot-Api-Secret-Token. */
+export const telegramWebhookSecret = (): string => {
+  const explicit = process.env.TELEGRAM_WEBHOOK_SECRET?.trim() || "";
+  if (explicit) return explicit.slice(0, 256);
+  const token = telegramBotToken();
+  if (!token) return "";
+  return createHash("sha256").update(`denisov-webhook:${token}`).digest("hex");
+};
+
+type TelegramApiResult = {
+  ok: boolean;
+  description?: string;
+  result?: unknown;
+};
+
+const callTelegramApi = async (
+  method: string,
+  payload: Record<string, unknown>,
+): Promise<TelegramApiResult> => {
+  const base = telegramApiBase();
+  const token = telegramBotToken();
+  if (!base || !token) return { ok: false, description: "Telegram не настроен" };
+  try {
+    const res = await fetch(`${base}/bot${token}/${method}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      cache: "no-store",
+      signal: AbortSignal.timeout(15_000),
+    });
+    const raw = (await res.json().catch(() => null)) as TelegramApiResult | null;
+    if (!res.ok || !raw?.ok) {
+      return {
+        ok: false,
+        description: raw?.description || `Telegram ${method} failed`,
+      };
+    }
+    return { ok: true, result: raw.result };
+  } catch (error) {
+    return {
+      ok: false,
+      description: error instanceof Error ? error.message.slice(0, 160) : "unknown",
+    };
+  }
+};
+
+export const getTelegramBotUsername = async (): Promise<string> => {
+  const fromEnv = process.env.TELEGRAM_BOT_USERNAME?.trim().replace(/^@/, "") || "";
+  if (fromEnv) return fromEnv;
+  const result = await callTelegramApi("getMe", {});
+  const username =
+    result.result &&
+    typeof result.result === "object" &&
+    "username" in result.result &&
+    typeof result.result.username === "string"
+      ? result.result.username
+      : "";
+  return username;
+};
+
+export const getTelegramWebhookInfo = async (): Promise<{
+  url: string;
+  pending: number;
+}> => {
+  const result = await callTelegramApi("getWebhookInfo", {});
+  const info =
+    result.result && typeof result.result === "object"
+      ? (result.result as { url?: unknown; pending_update_count?: unknown })
+      : null;
+  return {
+    url: typeof info?.url === "string" ? info.url : "",
+    pending:
+      typeof info?.pending_update_count === "number"
+        ? info.pending_update_count
+        : 0,
+  };
+};
+
+export const setTelegramWebhook = async (
+  url: string,
+): Promise<{ ok: boolean; error?: string }> => {
+  const secret = telegramWebhookSecret();
+  if (!secret) return { ok: false, error: "Telegram не настроен" };
+  const result = await callTelegramApi("setWebhook", {
+    url,
+    secret_token: secret,
+    allowed_updates: ["message"],
+    drop_pending_updates: false,
+  });
+  return result.ok ? { ok: true } : { ok: false, error: result.description };
+};
+
+export const sendTelegramContactRequest = async (
+  chatId: string,
+  text: string,
+): Promise<TelegramSendResult> => {
+  const result = await callTelegramApi("sendMessage", {
+    chat_id: chatId,
+    text: text.slice(0, 4000),
+    reply_markup: {
+      keyboard: [[{ text: "Отправить телефон", request_contact: true }]],
+      resize_keyboard: true,
+      one_time_keyboard: true,
+    },
+  });
+  return result.ok
+    ? { ok: true }
+    : { ok: false, description: result.description };
+};
 
 /** Active staff Telegram recipients from DB (admin UI). */
 export const getStaffTelegramRecipients = async (): Promise<

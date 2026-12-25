@@ -17,6 +17,7 @@ import {
   Mail,
   MapPin,
   Menu,
+  MessageCircle,
   PanelTop,
   ShoppingBag,
   Truck,
@@ -344,6 +345,8 @@ export const IconNav = ({ name }: { name: string }) => {
       return <ChartColumn {...props} />;
     case "users":
       return <Users {...props} />;
+    case "support":
+      return <MessageCircle {...props} />;
     case "docs":
       return <BookOpen {...props} />;
     case "sections":

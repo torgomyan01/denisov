@@ -18,9 +18,15 @@ import {
   type AdminAccountInfo,
   type AdminCustomerRow,
 } from "@/actions/admin-customers";
+import {
+  getCustomerSupportAction,
+  replySupportAction,
+} from "@/actions/admin-support";
 import { ConfirmModal, Field } from "@/components/admin/ui";
+import { SupportConversation } from "@/components/admin/SupportConversation";
 import { PhoneInput } from "@/components/ui/PhoneInput";
 import { formatPhoneDisplay } from "@/lib/phone";
+import type { SupportMessagePublic } from "@/lib/support";
 
 const formatDate = (iso: string): string => {
   try {
@@ -65,6 +71,13 @@ export const UsersPanel = ({ busy, setBusy, showToast }: UsersPanelProps) => {
   const [pendingDelete, setPendingDelete] = useState<AdminCustomerRow | null>(
     null,
   );
+  const [supportFor, setSupportFor] = useState<AdminCustomerRow | null>(null);
+  const [supportMessages, setSupportMessages] = useState<SupportMessagePublic[]>(
+    [],
+  );
+  const [supportThreadId, setSupportThreadId] = useState<string | null>(null);
+  const [supportLinked, setSupportLinked] = useState(false);
+  const [supportSending, setSupportSending] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -184,6 +197,45 @@ export const UsersPanel = ({ busy, setBusy, showToast }: UsersPanelProps) => {
     }
   };
 
+  const openSupport = async (row: AdminCustomerRow) => {
+    setSupportFor(row);
+    setSupportMessages([]);
+    setSupportThreadId(null);
+    setSupportLinked(row.telegramLinked);
+    const result = await getCustomerSupportAction(row.id);
+    if (!result.success || !result.data) {
+      showToast(result.success ? "Ошибка" : result.error, "error");
+      return;
+    }
+    setSupportMessages(result.data.messages);
+    setSupportThreadId(result.data.thread?.id ?? null);
+    setSupportLinked(result.data.telegramLinked);
+    setCustomers((prev) =>
+      prev.map((item) =>
+        item.id === row.id ? { ...item, supportUnread: 0 } : item,
+      ),
+    );
+  };
+
+  const sendSupport = async (body: string): Promise<boolean> => {
+    if (!supportThreadId || supportSending) return false;
+    setSupportSending(true);
+    try {
+      const result = await replySupportAction({ threadId: supportThreadId, body });
+      if (!result.success || !result.data) {
+        showToast(result.success ? "Ошибка" : result.error, "error");
+        return false;
+      }
+      setSupportMessages((prev) => [...prev, result.data!.message]);
+      if (!result.data.telegramSent) {
+        showToast("Ответ сохранён, но Telegram не доставил сообщение", "error");
+      }
+      return true;
+    } finally {
+      setSupportSending(false);
+    }
+  };
+
   const confirmDelete = async () => {
     if (!pendingDelete || busy) return;
     const id = pendingDelete.id;
@@ -272,6 +324,7 @@ export const UsersPanel = ({ busy, setBusy, showToast }: UsersPanelProps) => {
                 <th>Email</th>
                 <th>ДР</th>
                 <th>Вход</th>
+                <th>Telegram</th>
                 <th>Регистрация</th>
                 <th />
               </tr>
@@ -301,9 +354,31 @@ export const UsersPanel = ({ busy, setBusy, showToast }: UsersPanelProps) => {
                       {!row.hasPassword && !row.hasYandex ? "—" : null}
                     </span>
                   </td>
+                  <td>
+                    {row.telegramLinked ? (
+                      <span className="inline-flex items-center gap-1 text-[0.82rem] text-olive">
+                        Подключён
+                        {row.supportUnread > 0 ? (
+                          <span className="inline-grid h-5 min-w-5 place-items-center rounded-full bg-[#c45c3a] px-1 text-[10px] font-bold text-white">
+                            {row.supportUnread}
+                          </span>
+                        ) : null}
+                      </span>
+                    ) : (
+                      <span className="text-[0.82rem] text-ink/40">Нет</span>
+                    )}
+                  </td>
                   <td>{formatDate(row.createdAt)}</td>
                   <td>
                     <div className="inline-flex flex-wrap items-center gap-[0.4rem]">
+                      <button
+                        type="button"
+                        className={btnSmGhost}
+                        disabled={busy}
+                        onClick={() => void openSupport(row)}
+                      >
+                        Переписка
+                      </button>
                       <button
                         type="button"
                         className={btnSmGhost}
@@ -517,6 +592,57 @@ export const UsersPanel = ({ busy, setBusy, showToast }: UsersPanelProps) => {
           </div>
         </div>
       ) : null}
+
+      {mounted && supportFor
+        ? createPortal(
+            <div
+              className="fixed inset-0 z-[80] grid place-items-center bg-[#16120e]/45 p-5 backdrop-blur-[4px]"
+              role="presentation"
+              onClick={() => setSupportFor(null)}
+            >
+              <div
+                className="max-h-[min(92vh,46rem)] w-[min(100%,42rem)] overflow-auto rounded-[18px] border border-ink/8 bg-paper px-[1.4rem] pt-[1.35rem] pb-5 shadow-[0_24px_60px_rgba(22,18,14,0.22)]"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="users-support-title"
+                onClick={(event) => event.stopPropagation()}
+              >
+                <h3 id="users-support-title" className="m-0 text-[1.15rem] font-[650]">
+                  Переписка · {supportFor.name || "Клиент"}
+                </h3>
+                <p className="mt-[0.35rem] text-[0.82rem] text-ink/48">
+                  {supportLinked
+                    ? "История сообщений клиента. Ответ уйдёт в Telegram."
+                    : "Клиент ещё не подключил Telegram в профиле."}
+                </p>
+                <div className="mt-4">
+                  <SupportConversation
+                    formId={`users-support-${supportFor.id}`}
+                    messages={supportMessages}
+                    canReply={Boolean(supportThreadId)}
+                    sending={supportSending}
+                    emptyText={
+                      supportLinked
+                        ? "Сообщений пока нет."
+                        : "Переписка появится, когда клиент подключит Telegram."
+                    }
+                    onSend={sendSupport}
+                  />
+                </div>
+                <div className="mt-4 flex justify-end">
+                  <button
+                    type="button"
+                    className={btnLine}
+                    onClick={() => setSupportFor(null)}
+                  >
+                    Закрыть
+                  </button>
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
 
       <ConfirmModal
         open={Boolean(pendingDelete)}

@@ -8,6 +8,7 @@ import { AddressSuggestField } from "@/components/cart/AddressSuggestField";
 import { DeliveryMapModal } from "@/components/cart/DeliveryMapModal";
 import { PickupPointPickerModal } from "@/components/cart/PickupPointPickerModal";
 import { PushOptIn } from "@/components/profile/PushOptIn";
+import { TelegramSupportLink } from "@/components/profile/TelegramSupportLink";
 import {
   profileBadge,
   profileBlockTitle,
@@ -636,6 +637,7 @@ export const ProfilePage = ({
           </section>
 
           <PushOptIn />
+          <TelegramSupportLink linked={customer.telegramLinked} />
 
           <section>
             <div className={blockHeadClass}>

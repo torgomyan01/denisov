@@ -41,6 +41,7 @@ import {
   logoutAction,
 } from "@/actions/auth";
 import { countNewOrdersAdminAction } from "@/actions/orders";
+import { countUnreadSupportAction } from "@/actions/admin-support";
 import {
   getSiteAction,
   updateSiteAction,
@@ -76,6 +77,7 @@ import { PreorderPanel } from "@/components/admin/PreorderPanel";
 import { PickupPointsPanel } from "@/components/admin/PickupPointsPanel";
 import { AdminDocsPanel } from "@/components/admin/AdminDocsPanel";
 import { UsersPanel } from "@/components/admin/UsersPanel";
+import { SupportPanel } from "@/components/admin/SupportPanel";
 import { AnalyticsPanel } from "@/components/admin/AnalyticsPanel";
 import { AdminIikoMenuPanel } from "@/components/admin/AdminIikoMenuPanel";
 import { StaffTelegramPanel } from "@/components/admin/StaffTelegramPanel";
@@ -102,6 +104,7 @@ const TABS = [
   "iiko-orders",
   "analytics",
   "users",
+  "support",
   "telegram",
   "docs",
 ] as const;
@@ -119,6 +122,7 @@ const TAB_LABELS: Record<TabId, string> = {
   "iiko-orders": "Заказы iiko",
   analytics: "Аналитика",
   users: "Пользователи",
+  support: "Поддержка",
   telegram: "Telegram",
   docs: "Инструкции",
 };
@@ -135,6 +139,7 @@ const TAB_HINTS: Record<TabId, string> = {
   "iiko-orders": "Все доставки из iiko Cloud за день",
   analytics: "Выручка, клиенты, топ блюд и движение заказов",
   users: "Клиенты сайта: список, создание и редактирование",
+  support: "Сообщения клиентов из Telegram и ответы кафе",
   telegram: "Сотрудники для алертов о новых заказах: имя, должность, chat id",
   docs: "Руководство по сайту, заказам и push",
 };
@@ -171,6 +176,7 @@ const NAV_STANDALONE: readonly TabId[] = [
   "iiko-orders",
   "analytics",
   "users",
+  "support",
   "telegram",
   "docs",
 ];
@@ -181,20 +187,28 @@ const isTabId = (value: string): value is TabId =>
 type AdminHashRoute = {
   tab: TabId;
   orderId: string | null;
+  supportThreadId: string | null;
 };
 
 const parseAdminHash = (): AdminHashRoute => {
   const raw = decodeURIComponent(window.location.hash.replace(/^#/, ""));
   const orderMatch = /^order\/([^/]+)$/.exec(raw);
   if (orderMatch?.[1]) {
-    return { tab: "orders", orderId: orderMatch[1] };
+    return { tab: "orders", orderId: orderMatch[1], supportThreadId: null };
   }
-  if (isTabId(raw)) return { tab: raw, orderId: null };
-  return { tab: "hero", orderId: null };
+  const supportMatch = /^support\/([^/]+)$/.exec(raw);
+  if (supportMatch?.[1]) {
+    return { tab: "support", orderId: null, supportThreadId: supportMatch[1] };
+  }
+  if (isTabId(raw)) return { tab: raw, orderId: null, supportThreadId: null };
+  return { tab: "hero", orderId: null, supportThreadId: null };
 };
 
-const hashForRoute = (route: AdminHashRoute): string =>
-  route.orderId ? `order/${route.orderId}` : route.tab;
+const hashForRoute = (route: AdminHashRoute): string => {
+  if (route.orderId) return `order/${route.orderId}`;
+  if (route.supportThreadId) return `support/${route.supportThreadId}`;
+  return route.tab;
+};
 
 const formatNewOrdersLabel = (count: number): string => {
   const mod10 = count % 10;
@@ -322,6 +336,8 @@ export default function AdminApp() {
   const [toastVisible, setToastVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [newOrdersCount, setNewOrdersCount] = useState(0);
+  const [unreadSupportCount, setUnreadSupportCount] = useState(0);
+  const [supportThreadId, setSupportThreadId] = useState<string | null>(null);
   /** Menu categories start closed; id → true means accordion is open. */
   const [openMenuCats, setOpenMenuCats] = useState<Record<string, boolean>>({});
   const [navOpen, setNavOpen] = useState<Record<string, boolean>>(() => {
@@ -434,9 +450,17 @@ export default function AdminApp() {
     }
   }, []);
 
+  const refreshUnreadSupport = useCallback(async () => {
+    const result = await countUnreadSupportAction();
+    if (result.success && result.data) {
+      setUnreadSupportCount(result.data.count);
+    }
+  }, []);
+
   const applyRoute = useCallback((route: AdminHashRoute) => {
     setTab(route.tab);
     setViewOrderId(route.orderId);
+    setSupportThreadId(route.supportThreadId);
     const nextHash = hashForRoute(route);
     if (window.location.hash.replace(/^#/, "") !== nextHash) {
       window.history.replaceState(null, "", `#${nextHash}`);
@@ -448,14 +472,14 @@ export default function AdminApp() {
 
   const showPanel = useCallback(
     (name: TabId) => {
-      applyRoute({ tab: name, orderId: null });
+      applyRoute({ tab: name, orderId: null, supportThreadId: null });
     },
     [applyRoute],
   );
 
   const showOrder = useCallback(
     (orderId: string) => {
-      applyRoute({ tab: "orders", orderId });
+      applyRoute({ tab: "orders", orderId, supportThreadId: null });
     },
     [applyRoute],
   );
@@ -467,14 +491,18 @@ export default function AdminApp() {
   useEffect(() => {
     if (!authenticated) {
       setNewOrdersCount(0);
+      setUnreadSupportCount(0);
       return;
     }
     void refreshNewOrdersCount();
+    void refreshUnreadSupport();
     const timer = window.setInterval(() => {
       void refreshNewOrdersCount();
+      void refreshUnreadSupport();
     }, 20000);
     const onFocus = () => {
       void refreshNewOrdersCount();
+      void refreshUnreadSupport();
     };
     const onStorage = (event: StorageEvent) => {
       if (event.key === "denisov_admin_orders_bump") {
@@ -493,14 +521,14 @@ export default function AdminApp() {
       window.removeEventListener("storage", onStorage);
       window.removeEventListener("denisov-orders-changed", onOrdersChanged);
     };
-  }, [authenticated, refreshNewOrdersCount]);
+  }, [authenticated, refreshNewOrdersCount, refreshUnreadSupport]);
 
   useEffect(() => {
     if (!authenticated) return;
     const base = "Админ — ДЕНИСОВ";
-    document.title =
-      newOrdersCount > 0 ? `(${newOrdersCount}) ${base}` : base;
-  }, [authenticated, newOrdersCount]);
+    const pending = newOrdersCount + unreadSupportCount;
+    document.title = pending > 0 ? `(${pending}) ${base}` : base;
+  }, [authenticated, newOrdersCount, unreadSupportCount]);
 
 
   const loadSiteRef = useRef(loadSite);
@@ -953,6 +981,14 @@ export default function AdminApp() {
                     {newOrdersCount > 99 ? "99+" : newOrdersCount}
                   </span>
                 ) : null}
+                {id === "support" && unreadSupportCount > 0 ? (
+                  <span
+                    className={navBadgeClass(tab === id)}
+                    aria-label={`${unreadSupportCount} непрочитанных сообщений`}
+                  >
+                    {unreadSupportCount > 99 ? "99+" : unreadSupportCount}
+                  </span>
+                ) : null}
               </button>
             ))}
           </nav>
@@ -1056,6 +1092,11 @@ export default function AdminApp() {
                   {id === "orders" && newOrdersCount > 0 ? (
                     <span className="ml-[0.4rem] inline-grid h-5 min-w-5 animate-admin-badge place-items-center rounded-full bg-[#c45c3a] px-[0.35rem] align-middle text-[10px] font-bold leading-none tracking-normal text-white">
                       {newOrdersCount > 99 ? "99+" : newOrdersCount}
+                    </span>
+                  ) : null}
+                  {id === "support" && unreadSupportCount > 0 ? (
+                    <span className="ml-[0.4rem] inline-grid h-5 min-w-5 animate-admin-badge place-items-center rounded-full bg-[#c45c3a] px-[0.35rem] align-middle text-[10px] font-bold leading-none tracking-normal text-white">
+                      {unreadSupportCount > 99 ? "99+" : unreadSupportCount}
                     </span>
                   ) : null}
                 </button>
@@ -1485,6 +1526,15 @@ export default function AdminApp() {
                     busy={busy}
                     setBusy={setBusy}
                     showToast={showToast}
+                  />
+                ) : null}
+                {tab === "support" ? (
+                  <SupportPanel
+                    busy={busy}
+                    setBusy={setBusy}
+                    showToast={showToast}
+                    initialThreadId={supportThreadId}
+                    onUnreadChanged={refreshUnreadSupport}
                   />
                 ) : null}
 

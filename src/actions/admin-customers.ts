@@ -20,6 +20,8 @@ export type AdminCustomerRow = {
   createdAt: string;
   updatedAt: string;
   role: CustomerRole;
+  telegramLinked: boolean;
+  supportUnread: number;
 };
 
 export type AdminAccountInfo = {
@@ -69,6 +71,8 @@ const toRow = (c: {
   role: CustomerRole;
   createdAt: Date;
   updatedAt: Date;
+  telegramChatId?: string | null;
+  supportThread?: { unreadCount: number } | null;
 }): AdminCustomerRow => ({
   id: c.id,
   name: c.name,
@@ -80,6 +84,8 @@ const toRow = (c: {
   createdAt: c.createdAt.toISOString(),
   updatedAt: c.updatedAt.toISOString(),
   role: c.role === "courier" ? "courier" : "customer",
+  telegramLinked: Boolean(c.telegramChatId),
+  supportUnread: c.supportThread?.unreadCount ?? 0,
 });
 
 export const listCustomersAction = async (): Promise<
@@ -92,6 +98,7 @@ export const listCustomersAction = async (): Promise<
     await requireAuth();
     const customers = await prisma.customer.findMany({
       orderBy: [{ role: "desc" }, { createdAt: "desc" }],
+      include: { supportThread: { select: { unreadCount: true } } },
     });
 
     return {

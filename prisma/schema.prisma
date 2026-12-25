@@ -352,16 +352,63 @@ model Customer {
   pickupPointId    String?           @db.VarChar(64)
   /// How the guest prefers to receive orders
   fulfillmentMode  FulfillmentMode   @default(pickup)
+  /// Telegram chat id after the guest links the cafe bot
+  telegramChatId   String?           @unique @db.VarChar(64)
+  telegramUsername String            @default("") @db.VarChar(64)
+  /// One-time /start payload used to bind this customer to a Telegram chat
+  telegramLinkCode String?           @unique @db.VarChar(64)
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
   sessions           CustomerSession[]
   cart               CustomerCart?
   orders             Order[]
   pushSubscriptions  PushSubscription[]
+  supportThread      SupportThread?
+  supportMessages    SupportMessage[]
 
   @@index([phone])
   @@index([email])
   @@index([role])
+}
+
+enum SupportMessageSource {
+  admin
+  telegram
+}
+
+/// One support conversation. customerId is set once the Telegram chat is linked.
+model SupportThread {
+  id               String            @id @default(cuid())
+  customerId       String?           @unique
+  customer         Customer?         @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  telegramChatId   String            @unique @db.VarChar(64)
+  telegramName     String            @default("") @db.VarChar(255)
+  telegramUsername String            @default("") @db.VarChar(64)
+  unreadCount      Int               @default(0)
+  lastMessageAt    DateTime          @default(now())
+  lastPreview      String            @default("") @db.VarChar(280)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  messages         SupportMessage[]
+
+  @@index([lastMessageAt])
+  @@index([unreadCount])
+}
+
+/// Saved support message from the admin panel or from Telegram.
+model SupportMessage {
+  id                String                @id @default(cuid())
+  threadId          String
+  thread            SupportThread         @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  customerId        String?
+  customer          Customer?             @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  body              String                @db.Text
+  source            SupportMessageSource
+  telegramMessageId String?               @db.VarChar(64)
+  createdAt         DateTime              @default(now())
+
+  @@index([threadId, createdAt])
+  @@index([customerId, createdAt])
 }
 
 /// Staff Telegram chats that receive NEW order alerts (via Cloudflare Bot API proxy).
