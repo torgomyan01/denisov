@@ -83,6 +83,7 @@ export const PickupPointsPanel = ({
   const [pendingDelete, setPendingDelete] = useState<PickupPointAdmin | null>(
     null,
   );
+  const [pendingHide, setPendingHide] = useState<PickupPointAdmin | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -125,7 +126,6 @@ export const PickupPointsPanel = ({
   };
 
   const closeModal = () => {
-    if (busy) return;
     setCreating(false);
     setEditing(null);
     setForm(emptyForm());
@@ -175,6 +175,34 @@ export const PickupPointsPanel = ({
     }
   };
 
+  const setPointActive = async (row: PickupPointAdmin, isActive: boolean) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const result = await updatePickupPointAction({
+        id: row.id,
+        name: row.name,
+        phone: row.phone,
+        address: row.address,
+        lat: row.lat,
+        lng: row.lng,
+        isActive,
+        sortOrder: row.sortOrder,
+      });
+      if (!result.success || !result.data) {
+        showToast(result.success ? "Ошибка" : result.error, "error");
+        return;
+      }
+      setPoints((prev) =>
+        prev.map((point) => (point.id === result.data!.id ? result.data! : point)),
+      );
+      setPendingHide(null);
+      showToast(isActive ? "Точка снова видна гостям" : "Точка скрыта, гости её не увидят");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const onDelete = async () => {
     if (!pendingDelete || busy) return;
     setBusy(true);
@@ -194,14 +222,15 @@ export const PickupPointsPanel = ({
   };
 
   const modalOpen = creating || Boolean(editing);
+  const activeCount = points.filter((point) => point.isActive).length;
 
   return (
-    <section className="animate-panel-in rounded-3xl border border-ink/12 bg-white/78 px-[1.35rem] pt-[1.35rem] pb-6 shadow-[0_14px_40px_rgba(33,30,25,0.045)] backdrop-blur-[10px] md:px-[1.85rem] md:pt-7 md:pb-[1.9rem]">
+    <section className="min-w-0 animate-panel-in rounded-3xl border border-ink/12 bg-white/78 px-[1.35rem] pt-[1.35rem] pb-6 shadow-[0_14px_40px_rgba(33,30,25,0.045)] backdrop-blur-[10px] md:px-[1.85rem] md:pt-7 md:pb-[1.9rem]">
       <div className="mb-[1.1rem] flex flex-wrap items-start justify-between gap-4">
-        <div>
+        <div className="min-w-0">
           <h2 className="m-0 font-serif text-[clamp(1.55rem,2.4vw,1.95rem)] leading-[1.15] tracking-[0.02em]">Точки самовывоза</h2>
           <p className="mt-[0.4rem] max-w-[42rem] text-[0.92rem] leading-normal text-ink/48">
-            Кафе / пункты выдачи. Гости выбирают их в корзине при самовывозе.
+            Кафе / пункты выдачи. Гости выбирают их в корзине при самовывозе. Чтобы убрать точку, нажмите «Скрыть».
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -234,7 +263,7 @@ export const PickupPointsPanel = ({
         />
       </div>
 
-      <div className="overflow-x-auto rounded-[14px] border border-ink/8 bg-white/45 mt-5">
+      <div className="mt-5 min-w-0">
         {loading ? (
           <p className="text-sm text-ink/48">Загрузка…</p>
         ) : !filtered.length ? (
@@ -244,78 +273,95 @@ export const PickupPointsPanel = ({
               : "Пока нет точек. Создайте первую — например, текущее кафе."}
           </p>
         ) : (
-          <table className="w-full border-collapse text-[0.9rem] [&_:is(th,td)]:border-b [&_:is(th,td)]:border-ink/6 [&_:is(th,td)]:px-[0.9rem] [&_:is(th,td)]:py-3 [&_:is(th,td)]:text-left [&_:is(th,td)]:align-middle [&_:is(th,td)]:whitespace-nowrap [&_th]:bg-paper/70 [&_th]:text-[10px] [&_th]:font-bold [&_th]:uppercase [&_th]:tracking-[0.08em] [&_th]:text-ink/48 [&_tbody_tr:last-child_td]:border-b-0 [&_tbody_tr:hover_td]:bg-clay/4">
-            <thead>
-              <tr>
-                <th>Статус</th>
-                <th>Название</th>
-                <th>Адрес</th>
-                <th>Телефон</th>
-                <th>Координаты</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((row) => (
-                <tr key={row.id}>
-                  <td>
-                    <span
-                      className={
-                        row.isActive
-                          ? "inline-flex items-center rounded-full bg-[#5a7a60]/14 px-[0.55rem] py-[0.2rem] text-[10px] font-bold uppercase tracking-[0.08em] text-[#3d4a3a]"
-                          : "inline-flex items-center rounded-full bg-clay/16 px-[0.55rem] py-[0.2rem] text-[10px] font-bold uppercase tracking-[0.08em] text-[#5c3d28]"
-                      }
-                    >
-                      {row.isActive ? "Активна" : "Скрыта"}
-                    </span>
-                  </td>
-                  <td>{row.name}</td>
-                  <td>{row.address}</td>
-                  <td>{row.phone ? formatPhoneDisplay(row.phone) : "—"}</td>
-                  <td className="text-[0.82rem] tabular-nums whitespace-nowrap">
-                    {row.lat.toFixed(5)}, {row.lng.toFixed(5)}
-                  </td>
-                  <td>
-                    <div className="inline-flex flex-wrap items-center gap-[0.4rem]">
-                      <button
-                        type="button"
-                        className={btnSmGhost}
-                        disabled={busy}
-                        onClick={() => openEdit(row)}
+          <ul className="m-0 grid list-none gap-3 p-0">
+            {filtered.map((row) => (
+              <li
+                key={row.id}
+                className="min-w-0 rounded-[14px] border border-ink/8 bg-white/45 px-4 py-4"
+              >
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={
+                          row.isActive
+                            ? "inline-flex items-center rounded-full bg-[#5a7a60]/14 px-[0.55rem] py-[0.2rem] text-[10px] font-bold uppercase tracking-[0.08em] text-[#3d4a3a]"
+                            : "inline-flex items-center rounded-full bg-clay/16 px-[0.55rem] py-[0.2rem] text-[10px] font-bold uppercase tracking-[0.08em] text-[#5c3d28]"
+                        }
                       >
-                        Изменить
-                      </button>
-                      <button
-                        type="button"
-                        className={btnSmDanger}
-                        disabled={busy}
-                        onClick={() => setPendingDelete(row)}
-                      >
-                        Удалить
-                      </button>
+                        {row.isActive ? "Активна" : "Скрыта"}
+                      </span>
+                      <p className="m-0 text-[0.98rem] font-[650] leading-snug text-ink">
+                        {row.name}
+                      </p>
                     </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                    <p className="mt-2 mb-0 break-words text-[0.9rem] leading-normal text-ink/70">
+                      {row.address}
+                    </p>
+                    <p className="mt-1 mb-0 text-[0.86rem] text-ink/55">
+                      {row.phone ? formatPhoneDisplay(row.phone) : "—"}
+                      <span className="text-ink/35"> · </span>
+                      <span className="tabular-nums">
+                        {row.lat.toFixed(5)}, {row.lng.toFixed(5)}
+                      </span>
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-[0.4rem] sm:justify-end">
+                    <button
+                      type="button"
+                      className={btnSmGhost}
+                      disabled={busy}
+                      onClick={() => {
+                        if (row.isActive) {
+                          setPendingHide(row);
+                          return;
+                        }
+                        void setPointActive(row, true);
+                      }}
+                    >
+                      {row.isActive ? "Скрыть" : "Показать"}
+                    </button>
+                    <button
+                      type="button"
+                      className={btnSmGhost}
+                      disabled={busy}
+                      onClick={() => openEdit(row)}
+                    >
+                      Изменить
+                    </button>
+                    <button
+                      type="button"
+                      className={btnSmDanger}
+                      disabled={busy}
+                      onClick={() => setPendingDelete(row)}
+                    >
+                      Удалить
+                    </button>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
 
       {mounted && modalOpen
         ? createPortal(
             <div
-              className="fixed inset-0 z-[80] grid place-items-center bg-[#16120e]/45 p-5 backdrop-blur-[4px]"
+              className="fixed inset-0 z-[80] grid place-items-center bg-[#16120e]/45 p-3 backdrop-blur-[4px] sm:p-5"
               role="presentation"
-              onClick={closeModal}
+              onClick={() => {
+                if (!busy) closeModal();
+              }}
             >
               <div
-                className="max-h-[min(92vh,52rem)] w-[min(100%,42rem)] overflow-auto rounded-[18px] border border-ink/8 bg-paper px-[1.4rem] pt-[1.35rem] pb-5 shadow-[0_24px_60px_rgba(22,18,14,0.22)] [&_h3]:m-0 [&_h3]:text-[1.15rem] [&_h3]:font-[650] [&_h3]:tracking-[-0.02em]"
+                className="flex max-h-[min(92dvh,52rem)] w-[min(100%,42rem)] flex-col overflow-hidden rounded-[18px] border border-ink/8 bg-paper shadow-[0_24px_60px_rgba(22,18,14,0.22)] [&_h3]:m-0 [&_h3]:text-[1.15rem] [&_h3]:font-[650] [&_h3]:tracking-[-0.02em]"
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="pickup-edit-title"
                 onClick={(e) => e.stopPropagation()}
               >
+                <div className="min-h-0 flex-1 overflow-auto px-[1.4rem] pt-[1.35rem] pb-4">
                 <h3 id="pickup-edit-title">
                   {editing ? "Редактировать точку" : "Новая точка самовывоза"}
                 </h3>
@@ -344,7 +390,7 @@ export const PickupPointsPanel = ({
                     placeholder="Санкт-Петербург, Московский пр., 71/3"
                     onChange={(v) => patchForm({ address: v })}
                   />
-                  <label className="flex items-center gap-[0.55rem] mt-[0.35rem] cursor-pointer text-[0.92rem] text-ink [&_input]:size-[1.05rem] [&_input]:accent-clay">
+                  <label className="mt-[0.35rem] flex min-h-11 cursor-pointer items-center gap-[0.55rem] text-[0.92rem] text-ink [&_input]:size-[1.15rem] [&_input]:accent-clay">
                     <input
                       type="checkbox"
                       checked={form.isActive}
@@ -385,16 +431,21 @@ export const PickupPointsPanel = ({
                   <MapPicker
                     lat={form.lat}
                     lng={form.lng}
+                    compact
+                    heightClassName="h-[min(32dvh,220px)]"
                     onChange={({ lat, lng }) => patchForm({ lat, lng })}
                   />
                 </div>
+                </div>
 
-                <div className="mt-5 flex justify-end gap-[0.65rem] border-t border-ink/8 pt-[0.85rem]">
+                <div className="flex shrink-0 flex-wrap justify-end gap-[0.65rem] border-t border-ink/8 px-[1.4rem] py-[0.85rem]">
                   <button
                     type="button"
                     className={btnLine}
                     disabled={busy}
-                    onClick={closeModal}
+                    onClick={() => {
+                      if (!busy) closeModal();
+                    }}
                   >
                     Отмена
                   </button>
@@ -412,6 +463,25 @@ export const PickupPointsPanel = ({
             document.body,
           )
         : null}
+
+      <ConfirmModal
+        open={Boolean(pendingHide)}
+        title="Скрыть точку?"
+        message={
+          pendingHide
+            ? activeCount <= 1
+              ? `«${pendingHide.name}» — единственная активная точка. После скрытия гости не смогут выбрать самовывоз.`
+              : `«${pendingHide.name}» пропадёт из корзины. Гости не увидят эту точку.`
+            : ""
+        }
+        confirmLabel={busy ? "Скрытие…" : "Скрыть"}
+        onCancel={() => {
+          if (!busy) setPendingHide(null);
+        }}
+        onConfirm={() => {
+          if (pendingHide) void setPointActive(pendingHide, false);
+        }}
+      />
 
       <ConfirmModal
         open={Boolean(pendingDelete)}

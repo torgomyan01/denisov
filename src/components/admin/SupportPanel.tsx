@@ -54,7 +54,6 @@ export const SupportPanel = ({
   const [customers, setCustomers] = useState<AdminCustomerRow[]>([]);
   const [attachId, setAttachId] = useState("");
   const [webhookUrl, setWebhookUrl] = useState("");
-  const [expectedUrl, setExpectedUrl] = useState("");
 
   const loadThreads = useCallback(async () => {
     const result = await listSupportThreadsAction();
@@ -91,7 +90,6 @@ export const SupportPanel = ({
     void getSupportWebhookStatusAction().then((result) => {
       if (result.success && result.data) {
         setWebhookUrl(result.data.url);
-        setExpectedUrl(result.data.expectedUrl);
       }
     });
     void listCustomersAction().then((result) => {
@@ -189,13 +187,13 @@ export const SupportPanel = ({
         return;
       }
       setWebhookUrl(result.data.url);
-      showToast("Webhook Telegram подключён");
+      showToast("Приём сообщений Telegram включён");
     } finally {
       setBusy(false);
     }
   };
 
-  const webhookReady = Boolean(expectedUrl && webhookUrl === expectedUrl);
+  const webhookReady = !webhookUrl;
 
   return (
     <section className="animate-panel-in rounded-3xl border border-ink/12 bg-white/78 px-[1.35rem] pt-[1.35rem] pb-6 shadow-[0_14px_40px_rgba(33,30,25,0.045)] backdrop-blur-[10px] md:px-[1.85rem] md:pt-7 md:pb-[1.9rem]">
@@ -223,8 +221,8 @@ export const SupportPanel = ({
       {!webhookReady ? (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-clay/20 bg-clay/8 px-4 py-3">
           <p className="m-0 text-[0.86rem] text-ink/70">
-            Чтобы сообщения из Telegram попадали сюда, webhook бота должен
-            указывать на сайт.
+            Сообщения из Telegram сайт забирает через тот же прокси, что и
+            исходящие уведомления. Сейчас у бота ещё указан внешний адрес.
           </p>
           <button
             type="button"

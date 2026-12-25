@@ -13,10 +13,10 @@ import {
   type SupportThreadPublic,
 } from "@/lib/support";
 import {
+  deleteTelegramWebhook,
   getTelegramWebhookInfo,
   isTelegramBotConfigured,
   sendTelegramToChat,
-  setTelegramWebhook,
 } from "@/lib/telegram";
 import { prisma } from "@/lib/prisma";
 import type { ActionResult } from "@/types/site";
@@ -235,10 +235,6 @@ export const getSupportWebhookStatusAction = async (): Promise<
 > => {
   try {
     await requireAuth();
-    const origin = (process.env.SITE_URL?.trim() || "https://cafedenisov.ru").replace(
-      /\/$/,
-      "",
-    );
     const info = isTelegramBotConfigured()
       ? await getTelegramWebhookInfo()
       : { url: "", pending: 0 };
@@ -247,7 +243,7 @@ export const getSupportWebhookStatusAction = async (): Promise<
       data: {
         configured: isTelegramBotConfigured(),
         url: info.url,
-        expectedUrl: `${origin}/api/telegram/webhook`,
+        expectedUrl: "",
       },
     };
   } catch (error) {
@@ -260,19 +256,14 @@ export const connectSupportWebhookAction = async (): Promise<
 > => {
   try {
     await requireAuth();
-    const origin = (process.env.SITE_URL?.trim() || "").replace(/\/$/, "");
-    if (!origin.startsWith("https://")) {
+    const result = await deleteTelegramWebhook();
+    if (!result.ok) {
       return {
         success: false,
-        error: "Webhook нужен публичный HTTPS-адрес в SITE_URL",
+        error: result.error || "Не удалось включить приём сообщений",
       };
     }
-    const url = `${origin}/api/telegram/webhook`;
-    const result = await setTelegramWebhook(url);
-    if (!result.ok) {
-      return { success: false, error: result.error || "Не удалось включить webhook" };
-    }
-    return { success: true, data: { url } };
+    return { success: true, data: { url: "" } };
   } catch (error) {
     return { success: false, error: authError(error) };
   }

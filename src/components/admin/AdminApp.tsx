@@ -1003,7 +1003,7 @@ export default function AdminApp() {
           </div>
         </aside>
 
-        <div>
+        <div className="min-w-0">
           <header className="sticky top-0 z-30 border-b border-ink/12 bg-[#f4efe6]/90 backdrop-blur-[14px]">
             <div className="mx-auto flex max-w-[1180px] items-center justify-between gap-4 px-4 py-[0.95rem] lg:max-w-none lg:px-6">
               <div className="[&_h1]:m-0 [&_h1]:font-serif [&_h1]:text-[1.45rem] [&_h1]:leading-[1.15] [&_h1]:tracking-[0.03em] [&_p]:mt-[0.2rem] [&_p]:text-xs [&_p]:text-ink/48">

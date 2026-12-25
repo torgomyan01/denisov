@@ -57,6 +57,7 @@ type TelegramApiResult = {
 const callTelegramApi = async (
   method: string,
   payload: Record<string, unknown>,
+  timeoutMs = 15_000,
 ): Promise<TelegramApiResult> => {
   const base = telegramApiBase();
   const token = telegramBotToken();
@@ -67,7 +68,7 @@ const callTelegramApi = async (
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
       cache: "no-store",
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     const raw = (await res.json().catch(() => null)) as TelegramApiResult | null;
     if (!res.ok || !raw?.ok) {
@@ -117,18 +118,43 @@ export const getTelegramWebhookInfo = async (): Promise<{
   };
 };
 
-export const setTelegramWebhook = async (
-  url: string,
-): Promise<{ ok: boolean; error?: string }> => {
-  const secret = telegramWebhookSecret();
-  if (!secret) return { ok: false, error: "Telegram не настроен" };
-  const result = await callTelegramApi("setWebhook", {
-    url,
-    secret_token: secret,
-    allowed_updates: ["message"],
+export const deleteTelegramWebhook = async (): Promise<{
+  ok: boolean;
+  error?: string;
+}> => {
+  const result = await callTelegramApi("deleteWebhook", {
     drop_pending_updates: false,
   });
   return result.ok ? { ok: true } : { ok: false, error: result.description };
+};
+
+export type TelegramUpdate = {
+  update_id?: number;
+  message?: unknown;
+};
+
+export const getTelegramUpdates = async (
+  offset: number,
+): Promise<{ ok: boolean; updates: TelegramUpdate[]; error?: string }> => {
+  const result = await callTelegramApi(
+    "getUpdates",
+    {
+      offset,
+      timeout: 20,
+      allowed_updates: ["message"],
+    },
+    35_000,
+  );
+  if (!result.ok) {
+    return { ok: false, updates: [], error: result.description };
+  }
+  const updates = Array.isArray(result.result)
+    ? result.result.filter(
+        (item): item is TelegramUpdate =>
+          Boolean(item) && typeof item === "object",
+      )
+    : [];
+  return { ok: true, updates };
 };
 
 export const sendTelegramContactRequest = async (
