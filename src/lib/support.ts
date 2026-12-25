@@ -15,7 +15,7 @@ export type SupportThreadPublic = {
   customerId: string | null;
   customerName: string;
   customerPhone: string | null;
-  telegramChatId: string;
+  telegramChatId: string | null;
   telegramName: string;
   telegramUsername: string;
   unreadCount: number;
@@ -44,7 +44,7 @@ export const toSupportMessagePublic = (row: {
 export const toSupportThreadPublic = (row: {
   id: string;
   customerId: string | null;
-  telegramChatId: string;
+  telegramChatId: string | null;
   telegramName: string;
   telegramUsername: string;
   unreadCount: number;
@@ -58,7 +58,7 @@ export const toSupportThreadPublic = (row: {
   return {
     id: row.id,
     customerId: row.customerId,
-    customerName: customerName || row.telegramName || "Гость Telegram",
+    customerName: customerName || row.telegramName || "Клиент",
     customerPhone: row.customer?.phone ?? null,
     telegramChatId: row.telegramChatId,
     telegramName: row.telegramName,
@@ -121,6 +121,7 @@ export const appendSupportMessage = async (input: {
   source: SupportMessageSource;
   telegramMessageId?: string | null;
   incrementUnread: boolean;
+  incrementCustomerUnread?: boolean;
 }): Promise<SupportMessagePublic> => {
   const body = input.body.trim().slice(0, 4000);
   if (input.telegramMessageId) {
@@ -148,11 +149,37 @@ export const appendSupportMessage = async (input: {
         lastMessageAt: message.createdAt,
         lastPreview: previewOf(body),
         ...(input.incrementUnread ? { unreadCount: { increment: 1 } } : {}),
+        ...(input.incrementCustomerUnread
+          ? { customerUnreadCount: { increment: 1 } }
+          : {}),
       },
     });
     return message;
   });
   return toSupportMessagePublic(created);
+};
+
+export const ensureThreadForCustomer = async (
+  customerId: string,
+): Promise<{ id: string; customerId: string | null }> => {
+  const existing = await prisma.supportThread.findUnique({
+    where: { customerId },
+    select: { id: true, customerId: true },
+  });
+  if (existing) return existing;
+
+  const customer = await prisma.customer.findUnique({
+    where: { id: customerId },
+    select: { name: true, surname: true },
+  });
+  const created = await prisma.supportThread.create({
+    data: {
+      customerId,
+      telegramName: [customer?.name, customer?.surname].filter(Boolean).join(" "),
+    },
+    select: { id: true, customerId: true },
+  });
+  return created;
 };
 
 export const ensureThreadForChat = async (input: {

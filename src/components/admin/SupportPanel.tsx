@@ -200,10 +200,10 @@ export const SupportPanel = ({
       <div className="mb-[1.1rem] flex flex-wrap items-start justify-between gap-4">
         <div>
           <h2 className="m-0 font-serif text-[clamp(1.55rem,2.4vw,1.95rem)] leading-[1.15] tracking-[0.02em]">
-            Поддержка
+            Техподдержка
           </h2>
           <p className="mt-[0.4rem] max-w-[42rem] text-[0.92rem] leading-normal text-ink/48">
-            Сообщения клиентов из Telegram. Ответ уходит в тот же чат.
+            Сообщения с сайта. Ответ из этой страницы или ответом в Telegram на уведомление.
             {unreadTotal > 0 ? ` Непрочитанных: ${unreadTotal}.` : ""}
           </p>
         </div>
@@ -362,7 +362,7 @@ export const SupportPanel = ({
               <SupportConversation
                 formId={`support-${active.id}`}
                 messages={messages}
-                canReply={Boolean(active.telegramChatId)}
+                canReply
                 sending={sending}
                 emptyText="Клиент ещё не писал. Можно отправить первое сообщение."
                 onSend={send}

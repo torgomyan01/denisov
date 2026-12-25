@@ -76,7 +76,6 @@ export const UsersPanel = ({ busy, setBusy, showToast }: UsersPanelProps) => {
     [],
   );
   const [supportThreadId, setSupportThreadId] = useState<string | null>(null);
-  const [supportLinked, setSupportLinked] = useState(false);
   const [supportSending, setSupportSending] = useState(false);
 
   const load = useCallback(async () => {
@@ -201,7 +200,6 @@ export const UsersPanel = ({ busy, setBusy, showToast }: UsersPanelProps) => {
     setSupportFor(row);
     setSupportMessages([]);
     setSupportThreadId(null);
-    setSupportLinked(row.telegramLinked);
     const result = await getCustomerSupportAction(row.id);
     if (!result.success || !result.data) {
       showToast(result.success ? "Ошибка" : result.error, "error");
@@ -209,7 +207,6 @@ export const UsersPanel = ({ busy, setBusy, showToast }: UsersPanelProps) => {
     }
     setSupportMessages(result.data.messages);
     setSupportThreadId(result.data.thread?.id ?? null);
-    setSupportLinked(result.data.telegramLinked);
     setCustomers((prev) =>
       prev.map((item) =>
         item.id === row.id ? { ...item, supportUnread: 0 } : item,
@@ -324,7 +321,7 @@ export const UsersPanel = ({ busy, setBusy, showToast }: UsersPanelProps) => {
                 <th>Email</th>
                 <th>ДР</th>
                 <th>Вход</th>
-                <th>Telegram</th>
+                <th>Поддержка</th>
                 <th>Регистрация</th>
                 <th />
               </tr>
@@ -355,17 +352,12 @@ export const UsersPanel = ({ busy, setBusy, showToast }: UsersPanelProps) => {
                     </span>
                   </td>
                   <td>
-                    {row.telegramLinked ? (
-                      <span className="inline-flex items-center gap-1 text-[0.82rem] text-olive">
-                        Подключён
-                        {row.supportUnread > 0 ? (
-                          <span className="inline-grid h-5 min-w-5 place-items-center rounded-full bg-[#c45c3a] px-1 text-[10px] font-bold text-white">
-                            {row.supportUnread}
-                          </span>
-                        ) : null}
+                    {row.supportUnread > 0 ? (
+                      <span className="inline-grid h-5 min-w-5 place-items-center rounded-full bg-[#c45c3a] px-1 text-[10px] font-bold text-white">
+                        {row.supportUnread}
                       </span>
                     ) : (
-                      <span className="text-[0.82rem] text-ink/40">Нет</span>
+                      <span className="text-[0.82rem] text-ink/40">—</span>
                     )}
                   </td>
                   <td>{formatDate(row.createdAt)}</td>
@@ -611,9 +603,9 @@ export const UsersPanel = ({ busy, setBusy, showToast }: UsersPanelProps) => {
                   Переписка · {supportFor.name || "Клиент"}
                 </h3>
                 <p className="mt-[0.35rem] text-[0.82rem] text-ink/48">
-                  {supportLinked
-                    ? "История сообщений клиента. Ответ уйдёт в Telegram."
-                    : "Клиент ещё не подключил Telegram в профиле."}
+                  {supportThreadId
+                    ? "История сообщений клиента. Ответ появится на сайте."
+                    : "Клиент ещё не писал в поддержку."}
                 </p>
                 <div className="mt-4">
                   <SupportConversation
@@ -622,9 +614,9 @@ export const UsersPanel = ({ busy, setBusy, showToast }: UsersPanelProps) => {
                     canReply={Boolean(supportThreadId)}
                     sending={supportSending}
                     emptyText={
-                      supportLinked
+                      supportThreadId
                         ? "Сообщений пока нет."
-                        : "Переписка появится, когда клиент подключит Telegram."
+                        : "Переписка появится, когда клиент напишет с сайта."
                     }
                     onSend={sendSupport}
                   />

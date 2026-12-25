@@ -103,7 +103,7 @@ export const SupportConversation = ({
                     }`}
                   >
                     <p className="m-0 text-[10px] font-[650] tracking-[0.12em] uppercase opacity-70">
-                      {fromAdmin ? "Админ" : "Telegram"}
+                      {fromAdmin ? "Админ" : message.source === "site" ? "Сайт" : "Telegram"}
                     </p>
                     <p className="mt-1 mb-0 whitespace-pre-wrap text-[0.92rem] leading-[1.4]">
                       {message.body}
@@ -146,14 +146,14 @@ export const SupportConversation = ({
           placeholder={
             canReply
               ? "Enter — отправить, Shift+Enter — новая строка"
-              : "Клиент ещё не подключил Telegram"
+              : "Клиент ещё не писал в поддержку"
           }
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={onKeyDown}
         />
         <div className="flex items-center justify-between gap-3">
           <p className="m-0 text-[0.78rem] text-ink/45">
-            Ответ сохранится и уйдёт в Telegram клиента.
+            Ответ появится у клиента на сайте.
           </p>
           <button
             type="submit"

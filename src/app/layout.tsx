@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import { SiteCart } from "@/components/cart/SiteCart";
+import { SupportWidget } from "@/components/support/SupportWidget";
 import { StoreProvider } from "@/components/cart/StoreProvider";
 import { CookieConsentBanner } from "@/components/site/CookieConsentBanner";
 import { CustomerIikoStatusPoller } from "@/components/site/CustomerIikoStatusPoller";
@@ -32,6 +33,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <StoreProvider>
           {children}
           <SiteCart />
+          <SupportWidget />
           <CustomerIikoStatusPoller />
           <CookieConsentBanner />
           <Suspense fallback={null}>

@@ -122,7 +122,7 @@ const TAB_LABELS: Record<TabId, string> = {
   "iiko-orders": "Заказы iiko",
   analytics: "Аналитика",
   users: "Пользователи",
-  support: "Поддержка",
+  support: "Техподдержка",
   telegram: "Telegram",
   docs: "Инструкции",
 };
@@ -139,7 +139,7 @@ const TAB_HINTS: Record<TabId, string> = {
   "iiko-orders": "Все доставки из iiko Cloud за день",
   analytics: "Выручка, клиенты, топ блюд и движение заказов",
   users: "Клиенты сайта: список, создание и редактирование",
-  support: "Сообщения клиентов из Telegram и ответы кафе",
+  support: "Сообщения клиентов с сайта и ответы из панели или Telegram",
   telegram: "Сотрудники для алертов о новых заказах: имя, должность, chat id",
   docs: "Руководство по сайту, заказам и push",
 };

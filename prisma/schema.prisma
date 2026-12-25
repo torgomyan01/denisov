@@ -374,28 +374,31 @@ model Customer {
 enum SupportMessageSource {
   admin
   telegram
+  site
 }
 
-/// One support conversation. customerId is set once the Telegram chat is linked.
+/// One support conversation. Site chats may exist before a Telegram chat is linked.
 model SupportThread {
-  id               String            @id @default(cuid())
-  customerId       String?           @unique
-  customer         Customer?         @relation(fields: [customerId], references: [id], onDelete: SetNull)
-  telegramChatId   String            @unique @db.VarChar(64)
-  telegramName     String            @default("") @db.VarChar(255)
-  telegramUsername String            @default("") @db.VarChar(64)
-  unreadCount      Int               @default(0)
-  lastMessageAt    DateTime          @default(now())
-  lastPreview      String            @default("") @db.VarChar(280)
-  createdAt        DateTime          @default(now())
-  updatedAt        DateTime          @updatedAt
-  messages         SupportMessage[]
+  id                  String            @id @default(cuid())
+  customerId          String?           @unique
+  customer            Customer?         @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  telegramChatId      String?           @unique @db.VarChar(64)
+  telegramName        String            @default("") @db.VarChar(255)
+  telegramUsername    String            @default("") @db.VarChar(64)
+  unreadCount         Int               @default(0)
+  customerUnreadCount Int               @default(0)
+  lastMessageAt       DateTime          @default(now())
+  lastPreview         String            @default("") @db.VarChar(280)
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+  messages            SupportMessage[]
+  staffNotices        SupportStaffNotice[]
 
   @@index([lastMessageAt])
   @@index([unreadCount])
 }
 
-/// Saved support message from the admin panel or from Telegram.
+/// Saved support message from the site, the admin panel, or Telegram.
 model SupportMessage {
   id                String                @id @default(cuid())
   threadId          String
@@ -409,6 +412,19 @@ model SupportMessage {
 
   @@index([threadId, createdAt])
   @@index([customerId, createdAt])
+}
+
+/// Staff Telegram message that a reply should attach to a support thread.
+model SupportStaffNotice {
+  id                String        @id @default(cuid())
+  threadId          String
+  thread            SupportThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  staffChatId       String        @db.VarChar(64)
+  telegramMessageId String        @db.VarChar(64)
+  createdAt         DateTime      @default(now())
+
+  @@unique([staffChatId, telegramMessageId])
+  @@index([threadId])
 }
 
 /// Staff Telegram chats that receive NEW order alerts (via Cloudflare Bot API proxy).

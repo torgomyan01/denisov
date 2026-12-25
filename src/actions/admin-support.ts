@@ -165,13 +165,13 @@ export const replySupportAction = async (
       body: parsed.data.body,
       source: "admin",
       incrementUnread: false,
+      incrementCustomerUnread: true,
     });
     await markSupportThreadRead(thread.id);
 
-    const sent = await sendTelegramToChat(
-      thread.telegramChatId,
-      parsed.data.body,
-    );
+    const sent = thread.telegramChatId
+      ? await sendTelegramToChat(thread.telegramChatId, parsed.data.body)
+      : { ok: true };
     return {
       success: true,
       data: { message, telegramSent: sent.ok },
@@ -199,20 +199,22 @@ export const attachSupportThreadAction = async (input: {
     if (!thread) return { success: false, error: "Переписка не найдена" };
     if (!customer) return { success: false, error: "Клиент не найден" };
 
-    await prisma.customer.updateMany({
-      where: { telegramChatId: thread.telegramChatId, id: { not: customerId } },
-      data: { telegramChatId: null, telegramUsername: "" },
-    });
+    if (thread.telegramChatId) {
+      await prisma.customer.updateMany({
+        where: { telegramChatId: thread.telegramChatId, id: { not: customerId } },
+        data: { telegramChatId: null, telegramUsername: "" },
+      });
+      await prisma.customer.update({
+        where: { id: customerId },
+        data: {
+          telegramChatId: thread.telegramChatId,
+          telegramUsername: thread.telegramUsername,
+        },
+      });
+    }
     await prisma.supportThread.updateMany({
       where: { customerId, id: { not: threadId } },
       data: { customerId: null },
-    });
-    await prisma.customer.update({
-      where: { id: customerId },
-      data: {
-        telegramChatId: thread.telegramChatId,
-        telegramUsername: thread.telegramUsername,
-      },
     });
     await prisma.supportThread.update({
       where: { id: threadId },

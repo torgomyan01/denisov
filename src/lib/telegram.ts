@@ -9,6 +9,7 @@ type TelegramSendResult = {
   ok: boolean;
   blocked?: boolean;
   description?: string;
+  messageId?: string;
 };
 
 const siteOrigin = (): string => {
@@ -175,6 +176,10 @@ export const sendTelegramContactRequest = async (
     : { ok: false, description: result.description };
 };
 
+/** Group and supergroup chat ids are negative, for example -100… */
+export const isTelegramGroupChatId = (chatId: string): boolean =>
+  chatId.trim().startsWith("-");
+
 /** Active staff Telegram recipients from DB (admin UI). */
 export const getStaffTelegramRecipients = async (): Promise<
   Array<{ chatId: string; name: string; title: string }>
@@ -228,6 +233,7 @@ export const sendTelegramToChat = async (
       ok?: boolean;
       description?: string;
       error_code?: number;
+      result?: { message_id?: number };
     } | null;
 
     if (res.status === 403 || raw?.error_code === 403) {
@@ -241,7 +247,11 @@ export const sendTelegramToChat = async (
       });
       return { ok: false, description: raw?.description };
     }
-    return { ok: true };
+    return {
+      ok: true,
+      messageId:
+        raw.result?.message_id != null ? String(raw.result.message_id) : undefined,
+    };
   } catch (error) {
     console.info("[tg-send-error]", {
       chatId,

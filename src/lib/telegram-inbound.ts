@@ -1,3 +1,4 @@
+import { prisma } from "@/lib/prisma";
 import {
   appendSupportMessage,
   ensureThreadForChat,
@@ -5,7 +6,9 @@ import {
   findCustomerByPhone,
   findCustomerByTelegramChat,
   linkCustomerTelegram,
+  markSupportThreadRead,
 } from "@/lib/support";
+import { notifyStaffAboutSupport } from "@/lib/support-notify";
 import {
   getStaffTelegramRecipients,
   sendTelegramContactRequest,
@@ -25,6 +28,7 @@ export type TelegramInboundMessage = {
   chat?: { id?: number; type?: string };
   from?: TelegramUser;
   contact?: { phone_number?: string; user_id?: number };
+  reply_to_message?: { message_id?: number };
 };
 
 const displayName = (from: TelegramUser | undefined): string =>
@@ -35,7 +39,46 @@ const asMessage = (value: unknown): TelegramInboundMessage | null => {
   return value as TelegramInboundMessage;
 };
 
-/** Saves a private customer message. Staff order-alert chats are ignored. */
+const saveStaffSupportReply = async (
+  chatId: string,
+  message: TelegramInboundMessage,
+): Promise<void> => {
+  const replyId = message.reply_to_message?.message_id;
+  const text = message.text?.trim() || "";
+  if (replyId == null || !text || text.startsWith("/")) return;
+
+  const notice = await prisma.supportStaffNotice.findUnique({
+    where: {
+      staffChatId_telegramMessageId: {
+        staffChatId: chatId,
+        telegramMessageId: String(replyId),
+      },
+    },
+    select: {
+      threadId: true,
+      thread: { select: { customerId: true, telegramChatId: true } },
+    },
+  });
+  if (!notice) return;
+
+  await appendSupportMessage({
+    threadId: notice.threadId,
+    customerId: notice.thread.customerId,
+    body: text,
+    source: "admin",
+    telegramMessageId:
+      message.message_id != null ? `staff:${chatId}:${message.message_id}` : null,
+    incrementUnread: false,
+    incrementCustomerUnread: true,
+  });
+  await markSupportThreadRead(notice.threadId);
+  if (notice.thread.telegramChatId) {
+    await sendTelegramToChat(notice.thread.telegramChatId, text);
+  }
+  await sendTelegramToChat(chatId, "Ответ отправлен клиенту.");
+};
+
+/** Saves a customer message. Staff can answer by replying to the Telegram notice. */
 export const handleTelegramInboundUpdate = async (
   update: unknown,
 ): Promise<void> => {
@@ -45,10 +88,14 @@ export const handleTelegramInboundUpdate = async (
       : null,
   );
   const chatId = message?.chat?.id != null ? String(message.chat.id) : "";
-  if (!message || !chatId || message.chat?.type !== "private") return;
+  if (!message || !chatId) return;
 
   const staff = await getStaffTelegramRecipients();
-  if (staff.some((row) => row.chatId === chatId)) return;
+  if (staff.some((row) => row.chatId === chatId)) {
+    await saveStaffSupportReply(chatId, message);
+    return;
+  }
+  if (message.chat?.type !== "private") return;
 
   const telegramName = displayName(message.from);
   const telegramUsername = message.from?.username?.trim() || "";
@@ -68,7 +115,7 @@ export const handleTelegramInboundUpdate = async (
       if (!customer) {
         await sendTelegramToChat(
           chatId,
-          "Этот телефон не найден среди клиентов сайта. Войдите в личный кабинет и нажмите «Подключить Telegram».",
+          "Этот телефон не найден среди клиентов сайта. Напишите в поддержку кнопкой «Поддержка» на сайте.",
         );
         return;
       }
@@ -93,7 +140,7 @@ export const handleTelegramInboundUpdate = async (
         if (!customer) {
           await sendTelegramToChat(
             chatId,
-            "Ссылка устарела. Откройте личный кабинет и подключите Telegram ещё раз.",
+            "Ссылка устарела. Напишите в поддержку кнопкой «Поддержка» на сайте.",
           );
           return;
         }
@@ -120,7 +167,7 @@ export const handleTelegramInboundUpdate = async (
       }
       await sendTelegramContactRequest(
         chatId,
-        "Здравствуйте! Чтобы писать в поддержку кафе «Денисов», отправьте телефон из аккаунта на сайте или откройте ссылку из личного кабинета.",
+        "Здравствуйте! Напишите в поддержку кнопкой «Поддержка» на сайте. Если удобнее здесь, отправьте телефон из аккаунта.",
       );
       return;
     }
@@ -142,6 +189,20 @@ export const handleTelegramInboundUpdate = async (
       telegramMessageId:
         message.message_id != null ? String(message.message_id) : null,
       incrementUnread: true,
+    });
+    const customer = thread.customerId
+      ? await prisma.customer.findUnique({
+          where: { id: thread.customerId },
+          select: { name: true, surname: true, phone: true },
+        })
+      : null;
+    await notifyStaffAboutSupport({
+      threadId: thread.id,
+      customerName:
+        [customer?.name, customer?.surname].filter(Boolean).join(" ") ||
+        telegramName,
+      customerPhone: customer?.phone ?? null,
+      body: text,
     });
   } catch (error) {
     console.info("[tg-inbound]", {
